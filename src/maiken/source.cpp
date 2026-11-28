@@ -319,7 +319,7 @@ std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
     mkn::kul::File object(source_object(s.in), dir);
     if (!app.incSrc(source) && !stale(object)) return;
 
-    source_objects.emplace_back(Source(source.escm(), s.args), object.escm());
+    source_objects.emplace_back(Source(source.mini(), s.args), object.mini());
   };
 
   auto const handle_source = [&](auto& s, auto dir) {
@@ -336,7 +336,7 @@ std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
       for (auto const& kv : ft.second)
         for (auto const& s : kv.second) {
           mkn::kul::File source(s.in);
-          objects.insert(source.escm());
+          objects.insert(source.mini());
           cacheFiles.push_back(source);
         }
     } else {
@@ -351,7 +351,7 @@ std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
             .get(app.files().at(type).at(Constants::STR_COMPILER))
             ->sourceIsBin()) {  // e.g. C#: linked as it is, like the other sources of its type
       mkn::kul::File source(entry->in);
-      objects.insert(source.escm());
+      objects.insert(source.mini());
       cacheFiles.push_back(source);
     } else
       _source(*entry, tmpD);

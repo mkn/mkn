@@ -272,7 +272,8 @@ void maiken::Application::popDepOrMod(YAML::Node const& n, std::vector<Applicati
       app.setup();
       if (app.sources().size()) app.buildDir().mk();
     }
-    std::string _path(app.inst ? app.inst.escr() : app.buildDir().escr());
+    auto const& lib_dir = app.inst ? app.inst : app.buildDir();
+    std::string _path(lib_dir.is() ? lib_dir.real() : lib_dir.path());  // not made yet: as named
     if (app.sources().size() &&
         std::find(app.paths.begin(), app.paths.end(), _path) == app.paths.end())
       app.paths.push_back(_path);

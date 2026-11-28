@@ -144,6 +144,14 @@ profile:
   else linker inferred from max(file type)
 - If the project is a dependency, even if a main tag is present, library linking is assumed.
 
+### Arguments
+
+`arg:`, `link:`, a file's arguments in `src:` and the settings' compiler strings are split into
+arguments once, as a shell splits them: quotes group, a backslash escapes the next character.
+The commands run without a shell, each argument as it is, so `-DMSG=\"a b\"` reaches the compiler
+as `-DMSG="a b"` and paths with spaces need nothing. Printed commands (`-R`, `-D`) are quoted to
+paste back into a shell.
+
 ### Mode
 
 The mode tag may have three values: static/shared/none

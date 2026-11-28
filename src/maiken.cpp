@@ -165,7 +165,7 @@ void maiken::Application::populateMaps(YAML::Node const& n) KTHROW(mkn::kul::Exc
       if (s.size()) {
         mkn::kul::Dir d(Properties::RESOLVE(*this, s));
         if (d)
-          paths.push_back(d.escr());
+          paths.push_back(d.real());
         else
           KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
       }
