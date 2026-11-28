@@ -92,9 +92,15 @@ void maiken::Application::resolveLang() KTHROW(maiken::Exception) {
         maxI = s_i.second;
         maxS = s_i.first;
       }
+    // tied types linked the same way (e.g. cpp and cppm with one linker) need no choice
+    auto const linker = [&](std::string const& t) {
+      auto const it = files().find(t);
+      return it == files().end() || !it->second.count(STR_LINKER) ? std::string{}
+                                                                  : it->second.at(STR_LINKER);
+    };
     for (auto const& s_i : mapS)
-      if (s_i.second == maxI) maxO++;
-    if (maxO > 1)
+      if (s_i.second == maxI && linker(s_i.first) != linker(maxS)) maxO++;
+    if (maxO > 0)
       KEXCEPTION("file type conflict: linker filetype cannot be deduced, ",
                  "specify lang tag to override\n", project().dir().path());
     lang = maxS;
@@ -147,7 +153,9 @@ void maiken::Application::populateMaps(YAML::Node const& n) KTHROW(mkn::kul::Exc
     KEXIT(1, "include contains invalid bool value\n" + project().dir().path());
   }
   try {
-    if (n[STR_SRC])
+    if (n[STR_SRC] && n[STR_SRC].IsMap())
+      addSourceMap(n[STR_SRC]);
+    else if (n[STR_SRC])
       for (auto const& o : mkn::kul::String::LINES(n[STR_SRC].Scalar())) addSourceLine(o);
   } catch (mkn::kul::StringException const&) {
     KEXIT(1, "source contains invalid bool value\n" + project().dir().path());

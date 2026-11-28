@@ -102,6 +102,13 @@ profile:
         <directory> <file>          # Find/add sources recursively, add file
         <directory>, 1, -DFlags     # Find/add sources recursively, add -DFlags to file compile commands
         <file>, -DFlagsForThisFile  # Add <file> and pass -DFlagsForThisFile to compile command
+  - name: c
+    src:                            # or a map
+      paths: <directory>            # lines as above, each a directory
+      files: <file>                 # lines as above, each a file (or a regex, as test:)
+      skip: <file> <directory> <regex>  # left out: a path (a directory: all under it), else a regex
+                                    #  searched in each source's project relative path; one matching
+                                    #  no source is an error
     dep:
       - name: name
         version: version

@@ -188,6 +188,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void findables();
 
   void addSourceLine(std::string const& o) KTHROW(mkn::kul::Exception);
+  // src: as a map: paths (directories), files, skip (paths or regexes the sources leave out)
+  void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);
   void addMainLine(std::string const& o) KTHROW(mkn::kul::Exception);
 
   void addIncludeLine(std::string const& o) KTHROW(mkn::kul::Exception);
@@ -405,6 +407,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<mkn::kul::env::Var> evs;
   std::vector<std::string> compile_args, libs, paths;
   std::vector<std::pair<maiken::Source, bool>> srcs;
+  // src: skip's entries: existing paths (a directory: what is under it) and regexes
+  std::vector<std::string> skipPaths, skipRegexes;
   std::vector<std::pair<std::string, bool>> incs;
   mkn::kul::SCM const* scm = 0;
   std::vector<ProjectInfo> subs;

@@ -9,6 +9,7 @@ Reference manual for `mkn`. For a quick introduction see the [project README](..
 | [Building maiken](build.md) | Building maiken from source on Windows, Linux, macOS and BSD |
 | [Logging](logging.md) | `KLOG` levels |
 | [settings.yaml](settings.md) | Global configuration schema and location |
+| [C++20 modules](modules.md) | Named modules with clang: scanning, build order, dependencies, ccache |
 | [Build behaviour](behaviour.md) | Language, timestamps, init scripts, default build command, `-O`/`-g`/`-W` levels |
 | [Debugging](debugging.md) | `mkn dbg` and `MKN_DBG` |
 | [Dependencies](dependencies.md) | `-d` rules, `-w`/`-T`, `-m` modules, GitHub version resolution |
