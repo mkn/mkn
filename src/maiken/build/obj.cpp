@@ -35,6 +35,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/compiler.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/global.hpp"
+#include "maiken/modules.hpp"
 #include "maiken/project.hpp"
 #include "mkn/kul/defs.hpp"
 #include "mkn/kul/except.hpp"
@@ -48,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/threads.hpp"
 
 #include <mutex>
+#include <algorithm>
 #include <exception>
 #include <functional>
 #include <queue>
@@ -143,7 +145,10 @@ void maiken::Application::compile(std::vector<std::pair<maiken::Source, std::str
   size_t threads = 0;
 
   auto& hosts(maiken::dist::RemoteCommandManager::INST().hosts());
-  if (AppVars::INSTANCE().nodes()) {
+  std::vector<std::string> names;
+  for (auto const& so : src_objs) names.push_back(so.first.in);
+  // C++ modules compile in import order, on this host
+  if (AppVars::INSTANCE().nodes() && !modules::used(*this, names)) {
     threads =
         (hosts.size() < AppVars::INSTANCE().nodes()) ? hosts.size() : AppVars::INSTANCE().nodes();
   }
@@ -196,7 +201,6 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
   auto const dryRun = AppVars::INSTANCE().dryRun();
 
   ThreadingCompiler tc(*this);
-  mkn::kul::ThreadPool<> ctp(AppVars::INSTANCE().threads());
 
   std::vector<maiken::CompilationUnit> c_units;
   std::queue<std::pair<maiken::Source, std::string>> cQueue;
@@ -210,8 +214,6 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
   std::mutex mute;
   std::vector<CompilerProcessCapture> cpcs;
 
-  auto lambex = [&](mkn::kul::Exception const&) { ctp.stop(); };
-
   mkn::kul::Dir cmdLogDir(".mkn/log/" + buildDir().name() + "/obj/cmd");
   mkn::kul::Dir outLogDir(".mkn/log/" + buildDir().name() + "/obj/out");
   mkn::kul::Dir errLogDir(".mkn/log/" + buildDir().name() + "/obj/err");
@@ -222,7 +224,7 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
     errLogDir.mk();
   }
 
-  auto lambda = [&](maiken::CompilationUnit const& c_unit) {
+  auto lambda = [&](maiken::CompilationUnit const& c_unit, auto& ctp) {
     CompilerProcessCapture const cpc = c_unit.compile();
     if (!dryRun)
       showOutput(cpc);
@@ -246,19 +248,30 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
 
     try {
       if (cpc.exception()) std::rethrow_exception(cpc.exception());
-    } catch (mkn::kul::Exception const& e) {
-      lambex(e);
+    } catch (mkn::kul::Exception const&) {
+      ctp.stop();
     } catch (std::exception const& e) {
       KLOG(ERR) << e.what();
     }
   };
 
-  for (auto const& unit : c_units) {
-    mkn::kul::this_thread::nSleep(1000000);  // dup appears to be overloaded with too many threads
-    ctp.async(std::bind(lambda, unit), std::bind(lambex, std::placeholders::_1));
+  // a wave's units at once, the next wave once it is done (C++ modules: imports first)
+  bool failed = false, pool_failed = false;
+  for (auto const& wave : modules::waves(*this, c_units)) {
+    if (failed || wave.empty()) continue;
+    mkn::kul::ThreadPool<> ctp(AppVars::INSTANCE().threads());
+    for (auto const& unit : wave) {
+      mkn::kul::this_thread::nSleep(1000000);  // dup appears to be overloaded with too many threads
+      ctp.async([&lambda, &ctp, unit] { lambda(unit, ctp); },
+                [&ctp](mkn::kul::Exception const&) { ctp.stop(); });
+    }
+    ctp.finish().join();
+    // a failed unit: later waves would import what it did not build
+    failed = ctp.exception() || std::any_of(cpcs.begin(), cpcs.end(), [](auto const& c) {
+               return static_cast<bool>(c.exception());
+             });
+    pool_failed = pool_failed || static_cast<bool>(ctp.exception());
   }
-
-  ctp.finish().join();
 
   if (AppVars::INSTANCE().dump()) {
     auto delEmpty = [](auto& dir) {
@@ -270,7 +283,7 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
     delEmpty(errLogDir);
   }
 
-  if (ctp.exception()) KEXIT(1, "Compile error detected");
+  if (pool_failed) KEXIT(1, "Compile error detected");
 
   for (auto& cpc : cpcs)
     if (cpc.exception()) std::rethrow_exception(cpc.exception());

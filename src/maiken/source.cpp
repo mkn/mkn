@@ -33,6 +33,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/regex.hpp"
 #include "maiken/property.hpp"
 #include "maiken/compiler/compilers.hpp"
+#include "maiken/modules.hpp"
 #include "maiken/project.hpp"
 #include "maiken/source.hpp"
 #include "mkn/kul/cli.hpp"
@@ -45,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstddef>
 #include <algorithm>
+#include <regex>
 #include <filesystem>
 #include <iterator>
 #include <optional>
@@ -127,6 +129,45 @@ std::string extension(std::filesystem::path const& p) {
 }
 }  // namespace
 
+void maiken::Application::addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception) {
+  for (auto it = n.begin(); it != n.end(); ++it)
+    if (auto const k = it->first.Scalar();
+        k != STR_SRC_PATHS && k != STR_SRC_FILES && k != STR_SRC_SKIP)
+      KEXIT(1, "src: unknown key \"" + k + "\", expects paths, files or skip\n" + project().file());
+
+  auto const paths = [&](std::string const& line) {  // the paths of "<paths>, <recurse>, <args>"
+    std::vector<std::string> words;
+    for (auto const& w : mkn::kul::cli::asArgs(mkn::kul::String::SPLIT(line, ",")[0]))
+      words.push_back(Properties::RESOLVE(*this, w));
+    return words;
+  };
+  if (n[STR_SRC_PATHS])
+    for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_PATHS].Scalar())) {
+      for (auto const& p : paths(o))
+        if (!mkn::kul::Dir(p).is())
+          KEXIT(1, "src: paths: not a directory: " + p + "\n" + project().file());
+      addSourceLine(o);
+    }
+  if (n[STR_SRC_FILES])
+    for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_FILES].Scalar())) {
+      for (auto const& p : paths(o))
+        if (mkn::kul::Dir(p).is())
+          KEXIT(1, "src: files: a directory (paths: takes those): " + p + "\n" + project().file());
+      addSourceLine(o);
+    }
+  if (n[STR_SRC_SKIP])
+    for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_SKIP].Scalar()))
+      for (auto const& w : mkn::kul::cli::asArgs(o)) {
+        auto const r = Properties::RESOLVE(*this, w);
+        if (mkn::kul::Dir const d(r); d.is())
+          skipPaths.push_back(d.real());
+        else if (mkn::kul::File const f(r); f)
+          skipPaths.push_back(f.real());
+        else
+          skipRegexes.push_back(r);
+      }
+}
+
 mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2T<std::vector<maiken::Source>>>
 maiken::Application::sourceMap() const {
   mkn::kul::hash::set::String const iMs = inactiveMains();
@@ -143,6 +184,27 @@ maiken::Application::sourceMap() const {
     v.emplace_back(src, args);
   };
 
+  // src: skip: an entry matching no source is an error (a typo would otherwise do nothing)
+  std::vector<std::regex> regexes;
+  for (auto const& r : skipRegexes) try {
+      regexes.emplace_back(r);
+    } catch (std::regex_error const& e) {
+      KEXIT(1, "src: skip: not a path, nor a regex: " + r + " (" + e.what() + ")\n" +
+                   project().file());
+    }
+  std::vector<bool> pathUsed(skipPaths.size()), regexUsed(regexes.size());
+  auto const skip = [&](std::string const& rl) {
+    bool out = false;
+    for (std::size_t i = 0; i < skipPaths.size(); ++i)
+      if (rl == skipPaths[i] || rl.rfind(skipPaths[i] + mkn::kul::Dir::SEP(), 0) == 0)
+        out = pathUsed[i] = true;
+    auto mini = mkn::kul::fsys::mini(rl);  // regexes see "/" on every OS
+    std::replace(mini.begin(), mini.end(), '\\', '/');
+    for (std::size_t i = 0; i < regexes.size(); ++i)
+      if (std::regex_search(mini, regexes[i])) out = regexUsed[i] = true;
+    return out;
+  };
+
   for (auto const& sourceDir : sources()) {
     std::string const& in = sourceDir.first.in;
     std::vector<std::filesystem::path> files;
@@ -152,7 +214,7 @@ maiken::Application::sourceMap() const {
       std::size_t skipped = 0;
       std::vector<std::string> unbuilt;
       for (auto& file : mkn::kul::fsys::files(in, {.recursive = sourceDir.second})) {
-        if (file.filename().string()[0] == '.') continue;
+        if (file.filename().string()[0] == '.' || skip(mkn::kul::fsys::real(file))) continue;
         auto const ft = extension(file);
         if (fs.count(ft)) {
           files.emplace_back(std::move(file));
@@ -170,6 +232,7 @@ maiken::Application::sourceMap() const {
               project().file());
       }
     } else {  // a file named in src: is compiled
+      if (skip(mkn::kul::fsys::real(in))) continue;
       if (!fs.count(extension(in)))
         KEXIT(1, "Unable to handle source: \"" + in + "\" - type is not in file list\n",
               project().file());
@@ -182,6 +245,12 @@ maiken::Application::sourceMap() const {
       check_replace(rl, sourceDir.first.args, sm[extension(file)][dir]);
     }
   }
+  for (std::size_t i = 0; i < skipPaths.size(); ++i)
+    if (!pathUsed[i])
+      KEXIT(1, "src: skip: no source under " + skipPaths[i] + "\n" + project().file());
+  for (std::size_t i = 0; i < skipRegexes.size(); ++i)
+    if (!regexUsed[i])
+      KEXIT(1, "src: skip: no source matches " + skipRegexes[i] + "\n" + project().file());
   return sm;
 }
 
@@ -226,11 +295,30 @@ std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
   mkn::kul::Dir const objD(app.buildDir().join("obj"), 1), tmpD(app.buildDir().join("tmp"), 1);
   std::vector<std::pair<maiken::Source, std::string>> source_objects;
 
+  // C++ modules: an import reads as the same text whatever the interface holds, so a changed
+  //  interface rebuilds its whole profile, a dependency's built interface the objects before it
+  bool interface_changed = false;
+  std::optional<std::filesystem::file_time_type> newest;
+  if (MKN_TIMESTAMPS) {
+    for (auto const& ft : sources)
+      for (auto const& kv : ft.second)
+        for (auto const& s : kv.second)
+          if (modules::is_interface(s.in) && app.incSrc(mkn::kul::File(s.in)))
+            interface_changed = true;
+    newest = modules::newest_dependency_interface(app);
+  }
+  auto const stale = [&](mkn::kul::File const& object) {
+    if (interface_changed) return true;
+    std::error_code ec;
+    auto const t = std::filesystem::last_write_time(object.real(), ec);
+    return newest && (ec || t < *newest);
+  };
+
   auto const _source = [&](auto& s, auto dir) {
     mkn::kul::File const source(s.in);
-    if (!app.incSrc(source)) return;
-
     mkn::kul::File object(source_object(s.in), dir);
+    if (!app.incSrc(source) && !stale(object)) return;
+
     source_objects.emplace_back(Source(source.escm(), s.args), object.escm());
   };
 
