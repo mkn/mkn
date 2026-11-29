@@ -67,6 +67,7 @@ def modules(args, ok, has=(), lacks=()):
 def source(profile, settings, ok, has=(), lacks=()):
     """test/source: a src: entry's files without a compiler in the settings file list"""
     return dict(
+        slashes=True,
         name=f"source {profile} {settings}",
         cwd=os.path.join(TEST, "source"),
         args=["build", "-R", "-p", profile, "-x", os.path.join(TEST, "source", settings)],
@@ -286,6 +287,8 @@ def run(mkn, case):
             env=env,
         )
     out = result.stdout + (result.stderr if separate else "")
+    if case.get("slashes"):  # paths as "/" whatever the OS prints (Windows: "\\", "\\\\")
+        out = out.replace("\\\\", "/").replace("\\", "/")
     errors = []
     if separate and result.stdout.strip() != case["stdout"]:
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")

@@ -48,7 +48,7 @@ profile:
   lang: c
   src:
     paths: dir
-    skip: '[.]S$'
+    skip: 'dir/.*[.]S$'
 
 - name: map_key
   lang: c

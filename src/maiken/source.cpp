@@ -191,8 +191,10 @@ maiken::Application::sourceMap() const {
   auto const skip = [&](std::string const& rl) {
     bool out = false;
     for (std::size_t i = 0; i < skipPaths.size(); ++i)
-      if (rl == skipPaths[i] || rl.rfind(skipPaths[i] + "/", 0) == 0) out = pathUsed[i] = true;
-    auto const mini = mkn::kul::fsys::mini(rl);
+      if (rl == skipPaths[i] || rl.rfind(skipPaths[i] + mkn::kul::Dir::SEP(), 0) == 0)
+        out = pathUsed[i] = true;
+    auto mini = mkn::kul::fsys::mini(rl);  // regexes see "/" on every OS
+    std::replace(mini.begin(), mini.end(), '\\', '/');
     for (std::size_t i = 0; i < regexes.size(); ++i)
       if (std::regex_search(mini, regexes[i])) out = regexUsed[i] = true;
     return out;
