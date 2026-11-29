@@ -26,7 +26,9 @@ A record of a source no longer built goes with its object and dependency file, s
 
 A dry run (`-R`) prints the commands of what would compile.
 
-Units of a compiler without dependency files compile every time. A failed unit compiles again
+System headers (`-isystem` directories, the compiler's own) are not in gcc / clang dependency
+files (`-MMD`): an object built against one that changed (a toolchain or SDK upgraded) needs
+`clean`. Units of a compiler without dependency files compile every time. A failed unit compiles again
 next time.
 
 The settings property `mkn.compile.incremental: false` (or `-X mkn.compile.incremental=false`)

@@ -224,6 +224,7 @@ void Records::save() const {
   std::error_code ec;
   fs::create_directories(fs::path(path).parent_path(), ec);
   auto const tmp = path + ".new";
+  bool written = false;
   {
     std::ofstream out(tmp, std::ios::trunc);
     out << HEADER << '\n';
@@ -234,9 +235,11 @@ void Records::save() const {
       for (auto const& m : r.imports) out << "i " << m << '\n';
       for (auto const& m : r.provides) out << "p " << m << '\n';
     }
+    out.close();
+    written = static_cast<bool>(out);
   }
-  fs::rename(tmp, path, ec);
-  if (ec) fs::remove(tmp, ec);
+  if (written) fs::rename(tmp, path, ec);
+  if (!written || ec) fs::remove(tmp, ec);  // the records before: those rebuilt since fail them
 }
 
 }  // namespace maiken::dependencies

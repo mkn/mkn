@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <mutex>
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -185,7 +186,7 @@ void maiken::Application::compile(std::vector<std::pair<maiken::Source, std::str
     mkn::kul::File object_file(so.second);
     if (!object_file.dir()) object_file.dir().mk();
   }
-  if (!src_objs.empty()) compile(sourceQueue, objects);
+  compile(sourceQueue, objects);  // none left too: their records and objects go
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
   ctp.finish().join();
   ctp.rethrow();
@@ -212,12 +213,29 @@ std::vector<maiken::CompilationUnit> to_build(std::vector<maiken::CompilationUni
   std::map<std::string, std::string> provider;  // module, object
   for (auto const& [object, r] : records.all())
     for (auto const& m : r.provides) provider[m] = object;
+  // an import provided here by a unit compiled again or gone, else by a built interface other
+  //  than the recorded one (another dependency's): its importer compiles again
+  for (auto const& u : all)
+    if (auto const it = records.all().find(u.out); it != records.all().end() && !stale.count(u.out))
+      for (auto const& m : it->second.imports) {
+        if (provider.count(m)) continue;
+        auto const found = maiken::modules::built_interface(u.app, *u.comp, m);
+        auto const& files = it->second.files;
+        if (!found || std::none_of(files.begin(), files.end(), [&](auto const& f) {
+              return std::filesystem::path(f.first).lexically_normal() ==
+                     std::filesystem::path(*found).lexically_normal();
+            })) {
+          stale.insert(u.out);
+          break;
+        }
+      }
   for (bool more = true; more;) {
     more = false;
     for (auto const& [object, r] : records.all())
       if (commands.count(object) && !stale.count(object))
         for (auto const& m : r.imports)
-          if (auto const it = provider.find(m); it != provider.end() && stale.count(it->second)) {
+          if (auto const it = provider.find(m);
+              it != provider.end() && (stale.count(it->second) || !commands.count(it->second))) {
             stale.insert(object);
             more = true;
             break;
