@@ -98,7 +98,11 @@ def prebuilt(mkn_bin, settings, args):
         if not marked:  # .<library>.prebuilt, the library's marker
             errors.append(f"no marker in {cache}")
         if errors:
-            print(f"FAILED prebuilt {name}: {', '.join(errors)}", file=sys.stderr)
+            print(f"FAILED prebuilt {name}: {', '.join(errors)}"
+                  f" (exit 0x{result.returncode & 0xFFFFFFFF:X})", file=sys.stderr)
+            # again, not captured: output mkn buffered is lost when it stops abnormally
+            print(f"+ again, KLOG=3: {' '.join(cmd)}", flush=True)
+            subprocess.run(cmd, cwd=cwd, env=dict(env or os.environ, KLOG="3"))
             sys.exit(1)
         print(f"PASS prebuilt {name}", flush=True)
 

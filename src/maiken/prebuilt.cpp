@@ -334,7 +334,8 @@ bool maiken::Application::fetchPrebuilt(std::string const& tag, bool const remem
 //  it, directly or not, took from it during setup
 void maiken::Application::buildDirectory(std::filesystem::path const& dir) {
   mkn::kul::Dir const d(dir.string());
-  auto const from = bd.escr(), to = d.escr();
+  auto const as_stored = [](mkn::kul::Dir const& x) { return x.is() ? x.real() : x.path(); };
+  auto const from = as_stored(bd), to = as_stored(d);  // as library paths hold them, unescaped
   bd = d;
   std::vector<Application*> apps{this};
   for (std::size_t i = 0; i < apps.size(); ++i) {
