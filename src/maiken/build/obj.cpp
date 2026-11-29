@@ -280,6 +280,11 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
     c_units = to_build(c_units, records.emplace(*this), commands);
   else if (!dryRun)
     dependencies::clear(*this);
+  // what compiles has no record until recorded again: an interrupted build leaves none to trust
+  if (records && !dryRun) {
+    for (auto const& u : c_units) records->forget(u.out);
+    records->save();
+  }
   std::vector<std::string> built;
 
   std::mutex mute;
