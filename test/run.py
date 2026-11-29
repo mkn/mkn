@@ -2,8 +2,9 @@
 """
 Behaviour tests: a built mkn against the projects under test/, as dry runs ("build -R", never with
 clean, which a dry run still does) so no compiler runs. Each case checks the exit code and text
-expected, or not, in the output. C++ modules are only scanned in a real build: those cases build a
-copy of test/modules with clang (20 or newer, with clang-scan-deps), skipped without one.
+expected, or not, in the output. C++ modules need their interfaces built (a dry run scans, so its
+commands are in import order, but builds nothing): those cases build a copy of test/modules with
+clang (20 or newer, with clang-scan-deps), skipped without one.
 
     python3 test/run.py <path to mkn>
 
