@@ -1,0 +1,18 @@
+# C++20 named modules, real builds (clang >= 20 with clang-scan-deps), see test/run.py
+name: modules
+
+profile:
+- name: maths  # an interface with a partition, an implementation unit, a unit importing both
+  src: maths
+
+- name: app  # a dependent importing maths' modules
+  self: maths
+  main: main.cpp
+
+- name: skipped  # a unit that does not compile, left out
+  src:
+    paths: maths broken
+    skip: broken/broken.cppm
+
+- name: cycle
+  src: cycle

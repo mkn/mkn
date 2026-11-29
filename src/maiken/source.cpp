@@ -207,7 +207,7 @@ maiken::Application::sourceMap() const {
       std::size_t skipped = 0;
       std::vector<std::string> unbuilt;
       for (auto& file : mkn::kul::fsys::files(in, {.recursive = sourceDir.second})) {
-        if (file.filename().string()[0] == '.') continue;
+        if (file.filename().string()[0] == '.' || skip(mkn::kul::fsys::real(file))) continue;
         auto const ft = extension(file);
         if (fs.count(ft)) {
           files.emplace_back(std::move(file));
@@ -225,6 +225,7 @@ maiken::Application::sourceMap() const {
               project().file());
       }
     } else {  // a file named in src: is compiled
+      if (skip(mkn::kul::fsys::real(in))) continue;
       if (!fs.count(extension(in)))
         KEXIT(1, "Unable to handle source: \"" + in + "\" - type is not in file list\n",
               project().file());
@@ -232,7 +233,7 @@ maiken::Application::sourceMap() const {
     }
     for (auto const& file : files) {
       auto const rl = mkn::kul::fsys::real(file);
-      if (iMs.count(rl) || skip(rl)) continue;
+      if (iMs.count(rl)) continue;
       auto const dir = mkn::kul::fsys::real(std::filesystem::absolute(file).parent_path());
       check_replace(rl, sourceDir.first.args, sm[extension(file)][dir]);
     }

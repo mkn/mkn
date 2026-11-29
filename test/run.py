@@ -2,7 +2,8 @@
 """
 Behaviour tests: a built mkn against the projects under test/, as dry runs ("build -R", never with
 clean, which a dry run still does) so no compiler runs. Each case checks the exit code and text
-expected, or not, in the output.
+expected, or not, in the output. C++ modules are only scanned in a real build: those cases build a
+copy of test/modules with clang (20 or newer, with clang-scan-deps), skipped without one.
 
     python3 test/run.py <path to mkn>
 
@@ -10,6 +11,8 @@ Add a case to CASES, with a project directory under test/ when none fits.
 """
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +22,46 @@ APPLE = sys.platform == "darwin"
 BSD = APPLE or sys.platform.startswith("freebsd")
 OS = "nix" if sys.platform.startswith("linux") else "bsd" if BSD else "win"
 ARCH = os.environ.get("MKN_ARCH", "x86_64")
+
+
+def module_clang():
+    """clang++ for named modules: MKN_TEST_CLANG, else the newest clang++-N, else clang++, each
+    20 or newer with its clang-scan-deps; None without one"""
+    names = [os.environ["MKN_TEST_CLANG"]] if "MKN_TEST_CLANG" in os.environ else []
+    names += [f"clang++-{v}" for v in range(30, 19, -1)] + ["clang++"]
+    for name in names:
+        if not shutil.which(name) or not shutil.which(name.replace("clang++", "clang-scan-deps")):
+            continue
+        try:
+            version = subprocess.run([name, "-dumpversion"], capture_output=True, text=True).stdout
+        except OSError:
+            continue
+        if (m := re.match(r"(\d+)", version)) and int(m.group(1)) >= 20:
+            return name
+    return None
+
+
+CLANG = None if OS == "win" else module_clang()
+
+
+def modules(args, ok, has=(), lacks=()):
+    """test/modules: a real build of a copy, with a settings file for CLANG"""
+    return dict(
+        name=f"modules {' '.join(args)}",
+        cwd=os.path.join(TEST, "modules"),
+        copy=True,
+        settings=f"""file:
+- type: cpp:cppm
+  archiver: ar -cr
+  compiler: {CLANG} -std=c++20
+  linker: {CLANG}
+""",
+        skip=None if CLANG else "no clang++ 20 or newer with clang-scan-deps",
+        args=[*args, "-t", "4"],
+        ok=ok,
+        has=has,
+        lacks=lacks,
+    )
 
 
 def source(profile, settings, ok, has=(), lacks=()):
@@ -161,6 +204,22 @@ CASES = [
     source("fortran", "c.yaml", ok=False, has=["Unable to handle sources in", "kernel.F08"]),
     # Objective-C is a known source type only on Apple
     source("objc", "c.yaml", ok=not APPLE, has=["apple.m"] if APPLE else ["two.c"]),
+    # src: as a map: paths, files, skip by file, directory and regex, before the type checks
+    source("map_paths", "c.yaml", ok=True, has=["dir/two.c", "headers/two.c"], lacks=["asm.S"]),
+    source("map_files", "c_S.yaml", ok=True, has=["named.S", "dir/two.c"]),
+    source("map_skip_dir", "c.yaml", ok=True, has=["headers/two.c"], lacks=["dir/two.c", "asm.S"]),
+    source("map_skip_regex", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
+    source("map_key", "c.yaml", ok=False, has=['unknown key "path"']),
+    source("map_paths_file", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
+    source("map_files_dir", "c.yaml", ok=False, has=["files: a directory", ": dir"]),
+    source("map_skip_unused_path", "c_S.yaml", ok=False, has=["skip: no source under", "headers"]),
+    source("map_skip_unused_regex", "c_S.yaml", ok=False, has=["skip: no source matches nope"]),
+    source("map_skip_bad_regex", "c.yaml", ok=False, has=["skip: not a path, nor a regex: ("]),
+    # C++ modules: a partition, waves within a profile, a dependent finding the built interfaces
+    modules(["build", "run", "-dK", "-p", "app"], ok=True, has=["Creating bin:"]),
+    # a unit that does not compile, left out by src: skip:
+    modules(["build", "-K", "-p", "skipped"], ok=True, lacks=["broken"]),
+    modules(["build", "-K", "-p", "cycle"], ok=False, has=["an import cycle among"]),
     # pub_arg: a string always applies, a map keyed as if_arg for the declaring profile
     pub("base", ["-p", "static"], has=BASE_STATIC, lacks=["BASE_NOT_SHARED"]),
     # a dependent gets its dependency's public arguments, not its private ones
@@ -201,6 +260,14 @@ def run(mkn, case):
     """has/lacks/once look at stdout and stderr together; "stdout", when given, is all of stdout"""
     separate = "stdout" in case
     with tempfile.TemporaryDirectory() as home:
+        cwd, args = case["cwd"], case["args"]
+        if case.get("copy"):  # a real build: in a copy, so nothing is written under test/
+            cwd = shutil.copytree(cwd, os.path.join(home, "project"))
+        if "settings" in case:
+            settings = os.path.join(home, "settings.yaml")
+            with open(settings, "w") as f:
+                f.write(case["settings"])
+            args = [*args, "-x", settings]
         env = None
         if case.get("unset"):
             env = {k: v for k, v in os.environ.items() if k not in case["unset"]}
@@ -211,8 +278,8 @@ def run(mkn, case):
                 f.write(case["home"])
             env = dict(env or os.environ, HOME=home)
         result = subprocess.run(
-            [mkn] + case["args"],
-            cwd=case["cwd"],
+            [mkn] + args,
+            cwd=cwd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE if separate else subprocess.STDOUT,
             text=True,
@@ -236,14 +303,20 @@ def main():
         sys.exit(2)
     mkn = os.path.abspath(sys.argv[1])
     failed = 0
+    skipped = 0
     for case in CASES:
+        if case.get("skip"):
+            skipped += 1
+            print(f"SKIP {case['name']}: {case['skip']}")
+            continue
         errors, out = run(mkn, case)
         if errors:
             failed += 1
             print(f"FAIL {case['name']}: {', '.join(errors)}\n{out}")
         else:
             print(f"PASS {case['name']}")
-    print(f"{len(CASES) - failed}/{len(CASES)} passed")
+    ran = len(CASES) - skipped
+    print(f"{ran - failed}/{ran} passed" + (f", {skipped} skipped" if skipped else ""))
     sys.exit(1 if failed else 0)
 
 

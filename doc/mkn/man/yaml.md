@@ -108,7 +108,8 @@ profile:
       files: <file>                 # lines as above, each a file (or a regex, as test:)
       skip: <file> <directory> <regex>  # left out: a path (a directory: all under it), else a regex
                                     #  searched in each source's project relative path; one matching
-                                    #  no source is an error
+                                    #  no source is an error; a skipped file needs no compiler;
+                                    #  words split as a shell does ('[.]S$', not '\.S$')
     dep:
       - name: name
         version: version
