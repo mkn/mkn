@@ -69,19 +69,6 @@ std::string json_string(std::string const& s) {
   return out + "\"";
 }
 
-// a path as escm() gives it, unescaped: the scan database's paths are read as they are
-std::string plain(std::string const& s) {
-  std::string out;
-#if MKN_KUL_IS_WIN
-  for (std::size_t i = 0; i < s.size(); ++i)  // backslashes doubled
-    if (out += s[i]; s[i] == '\\' && i + 1 < s.size() && s[i + 1] == '\\') ++i;
-#else
-  for (std::size_t i = 0; i < s.size(); ++i)  // a backslash before what it escapes
-    if (s[i] != '\\' || ++i < s.size()) out += s[i];
-#endif
-  return out;
-}
-
 // a directory holding built module interfaces
 bool has_interfaces(std::string const& dir) {
   std::error_code ec;
@@ -123,10 +110,10 @@ CompilationUnit with_args(CompilationUnit const& unit, std::vector<std::string> 
 // the module interface directories units of app find: its own, then its dependencies'
 std::vector<std::string> prebuilt_dirs(Application const& app, bool const own) {
   std::vector<std::string> dirs;
-  if (own) dirs.push_back(mkn::kul::Dir(app.buildDir().join("pcm"), true).escr());
+  if (own) dirs.push_back(mkn::kul::Dir(app.buildDir().join("pcm"), true).real());
   for (auto const* dep : app.dependencies())
     if (mkn::kul::Dir const d(dep->buildDir().join("pcm")); d)
-      if (std::find(dirs.begin(), dirs.end(), d.escr()) == dirs.end()) dirs.push_back(d.escr());
+      if (std::find(dirs.begin(), dirs.end(), d.real()) == dirs.end()) dirs.push_back(d.real());
   return dirs;
 }
 
@@ -144,9 +131,8 @@ std::map<std::string, Rule> scan(Application const& app, std::vector<Compilation
     for (std::size_t i = 0; i < units.size(); ++i) {
       auto const& u = units[i];
       w << (i ? ",\n" : "\n") << "{\"directory\": " << json_string(app.project().dir().real())
-        << ", \"command\": " << json_string(scan_command(u))
-        << ", \"file\": " << json_string(plain(u.in))
-        << ", \"output\": " << json_string(plain(u.out)) << "}";
+        << ", \"command\": " << json_string(scan_command(u)) << ", \"file\": " << json_string(u.in)
+        << ", \"output\": " << json_string(u.out) << "}";
     }
     w << "\n]\n";
   }
@@ -210,7 +196,7 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
   for (bool first = true; !pending.empty(); first = false) {
     std::vector<CompilationUnit const*> ready, later;
     for (auto const* u : pending) {
-      auto const it = rules.find(plain(u->out));
+      auto const it = rules.find(u->out);
       bool const go =
           it == rules.end() ||
           std::all_of(it->second.requires_.begin(), it->second.requires_.end(),
@@ -226,17 +212,17 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
     for (auto const* u : ready) {
       auto args = prebuilt(*u);
       bool modular_unit = false;
-      if (auto const it = rules.find(plain(u->out)); it != rules.end()) {
+      if (auto const it = rules.find(u->out); it != rules.end()) {
         modular_unit = !it->second.provides.empty() || !it->second.requires_.empty();
         for (auto const& m : it->second.provides)
           for (auto const& a :
-               u->comp->moduleOutputArgs(mkn::kul::File(u->comp->moduleFile(m), pcm).escm()))
+               u->comp->moduleOutputArgs(mkn::kul::File(u->comp->moduleFile(m), pcm).mini()))
             args.push_back(a);
       }
       out.back().push_back(with_args(*u, args, modular_unit));
     }
     for (auto const* u : ready)
-      if (auto const it = rules.find(plain(u->out)); it != rules.end())
+      if (auto const it = rules.find(u->out); it != rules.end())
         done.insert(it->second.provides.begin(), it->second.provides.end());
     pending = std::move(later);
   }

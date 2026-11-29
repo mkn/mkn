@@ -132,8 +132,8 @@ class Executioner : public Constants {
     try {
       std::string linker = app.fs[fileType][STR_LINKER];
       std::string linkEnd = link_end(app);
-      std::string bin(dryRun ? mkn::kul::File(outD.join(out)).esc()
-                             : mkn::kul::File(outD.join(out)).escm());
+      std::string bin(dryRun ? mkn::kul::File(outD.join(out)).full()
+                             : mkn::kul::File(outD.join(out)).mini());
       std::vector<std::string> obV;
       for (auto const& o : objects) obV.emplace_back(o);
       auto const& base(Compilers::INSTANCE().base(app.files().at(fileType).at(STR_COMPILER)));
@@ -210,7 +210,7 @@ void Application::buildExecutable(mkn::kul::hash::set::String const& objects_)
     if (!dryRun && !tbject)
       KERR << "Source expected not found (ignoring) " << tbject;
     else {
-      objects.emplace(tbject.escm());
+      objects.emplace(tbject.mini());
     }
     if (objects_.size()) starDirs.emplace_back(objD.path());
   }
@@ -242,7 +242,7 @@ void Application::buildTest(mkn::kul::hash::set::String const& objects)
 
   auto build_test = [&](auto& to, auto& testsD, auto& tmpD, auto* app) {
     mkn::kul::hash::set::String cobjects;
-    cobjects.insert(mkn::kul::File(source_object(to.in), tmpD).escm());
+    cobjects.insert(mkn::kul::File(source_object(to.in), tmpD).mini());
     mkn::kul::File inFile(to.in);
     auto out = Application::hash(inFile.dir().real()) + "_" + inFile.name();
     auto cpc = Executioner::build_exe(cobjects, starDirs, to.in, out, testsD, *app);
@@ -285,7 +285,7 @@ CompilerProcessCapture Application::buildLibrary(mkn::kul::hash::set::String con
     if (m == compiler::Mode::STAT) linker = fs[lang][STR_ARCHIVER];
     mkn::kul::Dir outD(inst ? inst.real() : buildDir());
     std::string lib(baseLibFilename());
-    lib = dryRun ? mkn::kul::File(lib, outD).esc() : mkn::kul::File(lib, outD).escm();
+    lib = dryRun ? mkn::kul::File(lib, outD).full() : mkn::kul::File(lib, outD).mini();
     auto const& base(Compilers::INSTANCE().base(files().at(lang).at(STR_COMPILER)));
     if (cLnk.count(base)) linkEnd += " " + cLnk[base];
     auto* comp = Compilers::INSTANCE().get(base);

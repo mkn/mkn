@@ -70,13 +70,13 @@ void maiken::Application::writeTimeStamps(mkn::kul::hash::set::String& objects,
       compilers.insert(ft, compiler);
     }
     if (compiler->sourceIsBin())
-      if (std::find(objects.begin(), objects.end(), f.escm()) == objects.end())
-        objects.insert(f.escm());
+      if (std::find(objects.begin(), objects.end(), f.mini()) == objects.end())
+        objects.insert(f.mini());
   }
   for (auto const& f : buildDir().files(1))
     if (f.name().size() > 4 && f.name().substr(f.name().size() - 4) == oType)
-      if (std::find(objects.begin(), objects.end(), f.escm()) == objects.end())
-        objects.insert(f.escm());
+      if (std::find(objects.begin(), objects.end(), f.mini()) == objects.end())
+        objects.insert(f.mini());
 
   mkn::kul::io::Writer srcW(srcStamps.full());
   mkn::kul::io::Writer incW(incStamps.full());
