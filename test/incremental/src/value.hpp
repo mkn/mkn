@@ -1,2 +1,2 @@
 #pragma once
-inline constexpr int value = 1;
+constexpr int value = 1;

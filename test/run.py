@@ -69,9 +69,10 @@ def modules(args, ok, has=(), lacks=(), before=(), edit=None):
     )
 
 
-def incremental(args, has=(), lacks=(), edit=None, remove=None, ok=True, gone=()):
-    """test/incremental: a real build of a copy, then edit or remove, then args; "gone": globs that
-    must match nothing after"""
+def incremental(args, compiled=(), skipped=(), edit=None, remove=None, ok=True, gone=()):
+    """test/incremental: a real build of a copy, then edit or remove, then args; "compiled" /
+    "skipped": sources a command line ends with, or none does (relative or absolute, any compiler's
+    argument order); "gone": globs that must match nothing after"""
     return dict(
         name=f"incremental {' '.join(args)} {edit or remove or ''}".rstrip(),
         cwd=os.path.join(TEST, "incremental"),
@@ -83,8 +84,10 @@ def incremental(args, has=(), lacks=(), edit=None, remove=None, ok=True, gone=()
         gone=gone,
         args=[*args, "-t", "4"],
         ok=ok,
-        has=has,
-        lacks=lacks,
+        has=(),
+        lacks=(),
+        compiled=compiled,
+        skipped=skipped,
     )
 
 
@@ -176,6 +179,7 @@ def pub(project, args=(), ok=True, has=(), lacks=(), once=()):
     )
 
 
+SOURCES = ["src/a.cpp", "src/b.cpp", "main.cpp"]  # test/incremental
 BASE_STATIC = ["BASE_PUB", "BASE_OS", "BASE_STATIC", "BASE_GXX"]
 
 CASES = [
@@ -257,13 +261,12 @@ CASES = [
     modules(["build", "-R", "-dK", "-p", "app"], ok=True, lacks=[" -c "],
             before=[["build", "-dK", "-p", "app"]]),
     # incremental: only what includes a changed header, a touched file is unchanged
-    incremental(["build", "-R"], has=["-c src/a.cpp"], lacks=["-c src/b.cpp", "-c main.cpp"],
+    incremental(["build", "-R"], compiled=["src/a.cpp"], skipped=["src/b.cpp", "main.cpp"],
                 edit=("src/value.hpp", "value = 1", "value = 2")),
-    incremental(["build", "-R"], lacks=[" -c "], edit=("src/b.cpp", "2", "2")),
+    incremental(["build", "-R"], skipped=SOURCES, edit=("src/b.cpp", "2", "2")),
     # incremental: another command (flags) compiles again, as does incremental off
-    incremental(["build", "-R", "-a", "-DX=1"], has=["-c src/a.cpp", "-c src/b.cpp", "-c main.cpp"]),
-    incremental(["build", "-R", "-X", "mkn.compile.incremental=false"],
-                has=["-c src/a.cpp", "-c src/b.cpp", "-c main.cpp"]),
+    incremental(["build", "-R", "-a", "-DX=1"], compiled=SOURCES),
+    incremental(["build", "-R", "-X", "mkn.compile.incremental=false"], compiled=SOURCES),
     # incremental: a source gone takes its object with it
     incremental(["build", "run"], remove="src/b.cpp", ok=False, gone=["bin/build/obj/*b.cpp.o*"]),
     # pub_arg: a string always applies, a map keyed as if_arg for the declaring profile
@@ -359,6 +362,9 @@ def run(mkn, case):
     errors += [f"unexpected '{s}'" for s in case["lacks"] if s in out]
     errors += [f"'{s}' {out.count(s)} times" for s in case.get("once", ()) if out.count(s) != 1]
     errors += [f"left: {g}" for g in left]
+    ends = lambda src: re.search(rf"(?m)(^|[\s\"'/]){re.escape(src)}[\"']?\s*$", out)
+    errors += [f"not compiled: {c}" for c in case.get("compiled", ()) if not ends(c)]
+    errors += [f"compiled: {c}" for c in case.get("skipped", ()) if ends(c)]
     return errors, out
 
 
