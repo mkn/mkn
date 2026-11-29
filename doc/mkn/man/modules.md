@@ -49,12 +49,13 @@ reads holds, so ccache would reuse a stale object after an interface changed. A 
 or imports a module is compiled without the settings' launcher prefixes (`ccache ...`); the others
 keep them.
 
-## Timestamps
+## Incremental builds
 
-With `MKN_TIMESTAMPS` (only changed sources compile), an import is the same text whatever the
-interface it reads holds, so an unchanged importer would keep a stale object. A changed interface
-unit rebuilds every unit of its profile; a dependency's built interface newer than an object
-rebuilds that object.
+An import is the same text whatever the interface it reads holds, so an importer's record (see
+[incremental builds](behaviour.md#incremental-builds)) also keeps the modules it imports and the
+built interfaces it read. An importer compiles again when a unit providing a module it imports
+does (an interface within its profile, transitively), or when a dependency's built interface
+changed.
 
 ## Distributed compilation
 

@@ -33,6 +33,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/threads.hpp"
 #include "maiken/app.hpp"
 #include "maiken/compiler.hpp"
+#include "maiken/dependencies.hpp"
 #include "maiken/global.hpp"
 #include "maiken/module.hpp"
 #include "maiken/processor.hpp"
@@ -114,13 +115,12 @@ void maiken::Processor::process(std::vector<Application*> apps) {
         mkn::kul::Dir(app.buildDir().join(".mkn")).rm();
         app.buildDir().rm();
       }
-      app.loadTimeStamps();
 
       auto sources = app.sourceMap();
       CompilerValidation::check_compiler_for(app, sources);
-      std::vector<mkn::kul::File> cacheFiles;
+      if (!AppVars::INSTANCE().dryRun()) dependencies::clear(app);  // everything is built
       auto& objects = app_info.at(apP)->objects;
-      for (auto const& pair : all_sources_from(app, sources, objects, cacheFiles)) {
+      for (auto const& pair : all_sources_from(app, sources, objects)) {
         auto unit = app_info[apP]->tc.compilationUnit(pair);
         ctp.async(std::bind(lambda, unit), std::bind(lambex, std::placeholders::_1));
       }

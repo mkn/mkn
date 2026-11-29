@@ -9,17 +9,28 @@ To activate another language run:
 mkn clean build -a MKN_LANG=fr
 ```
 
-## Timestamp logging
+## Incremental builds
 
-Upon successful compilation of a project, source file modification timestamps are recorded under `./bin/<profile>/.mkn/src_stamp`, which are checked on the next build to see if recompilation is required.
+A build compiles only the units whose objects are not up to date. Each compile writes a dependency
+file beside its object (`<object>.d`: the files the compile read, from the compiler: `-MMD -MF` for
+gcc / clang / nvcc, `-sourceDependencies` for MSVC), and the profile's `./bin/<profile>/.mkn/deps`
+records, per object, its compile command and those files.
 
-Similarly, the aggregate of all non-hidden file modification timestamps are recorded under `./bin/<profile>/.mkn/inc_stamp`, which are also checked on the next build to see if recompilation is required.
+An object is compiled again when it is missing, has no record, its command changed (flags,
+defines, `-a`, `-O` / `-g` / `-W`), or a file it read changed. A file whose write time and size are
+as recorded is unchanged; otherwise its content is compared (FNV-1a), so a touched file, or a branch
+switched and back, compiles nothing. C++ module importers compile again when an interface they
+import does ([modules](modules.md#incremental-builds)).
 
-This can be enabled by compiling with the argument `-DMKN_TIMESTAMPS=1`
+A record of a source no longer built goes with its object and dependency file, so it is not linked.
 
-This is disabled for languages like C# when the source is not compiled.
+A dry run (`-R`) prints the commands of what would compile.
 
-The clean command deletes the timestamp files, and recompiles everything.
+Units of a compiler without dependency files compile every time. A failed unit compiles again
+next time.
+
+The settings property `mkn.compile.incremental: false` (or `-X mkn.compile.incremental=false`)
+compiles everything and drops the records, as does `--nodes`. The clean command deletes them too.
 
 ## Initialising scripts
 

@@ -49,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <optional>
 #include <set>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -167,10 +168,11 @@ bool is_interface(std::string const& file) {
 }
 
 std::vector<std::vector<CompilationUnit>> waves(Application const& app,
-                                                std::vector<CompilationUnit> const& units) {
+                                                std::vector<CompilationUnit> const& units,
+                                                std::map<std::string, Uses>* uses) {
   std::vector<CompilationUnit> modular, other;  // compilers with named modules, and without
   for (auto const& u : units) (u.comp->namedModules() ? modular : other).push_back(u);
-  // its own: interfaces to build, or built before (MKN_TIMESTAMPS: only importers changed)
+  // its own: interfaces to build, or built before (incremental: only importers changed)
   bool const own =
       has_interfaces(pcm_dir(app)) ||
       std::any_of(modular.begin(), modular.end(), [](auto const& u) { return is_interface(u.in); });
@@ -187,6 +189,8 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
 
   std::vector<std::vector<CompilationUnit>> out;
   auto const rules = scan(app, modular, pcm);  // also with only prebuilt modules: who imports
+  if (uses)
+    for (auto const& [out, r] : rules) (*uses)[out] = Uses{r.provides, r.requires_};
   std::set<std::string> provided, done;
   for (auto const& [_, r] : rules) provided.insert(r.provides.begin(), r.provides.end());
 
@@ -238,15 +242,16 @@ bool used(Application const& app, std::vector<std::string> const& sources) {
                      [](auto const* d) { return has_interfaces(pcm_dir(*d)); });
 }
 
-std::optional<std::filesystem::file_time_type> newest_dependency_interface(Application const& app) {
-  std::optional<std::filesystem::file_time_type> newest;
-  for (auto const* dep : app.dependencies()) {
+std::optional<std::string> built_interface(Application const& app, Compiler const& comp,
+                                           std::string const& logical) {
+  std::vector<std::string> dirs{pcm_dir(app)};
+  for (auto const* dep : app.dependencies()) dirs.push_back(pcm_dir(*dep));
+  for (auto const& d : dirs) {
     std::error_code ec;
-    for (auto const& e : std::filesystem::directory_iterator(pcm_dir(*dep), ec))
-      if (e.path().extension() == ".pcm")
-        if (auto const t = e.last_write_time(ec); !ec && (!newest || t > *newest)) newest = t;
+    auto const f = std::filesystem::path(d) / comp.moduleFile(logical);
+    if (std::filesystem::is_regular_file(f, ec)) return f.string();
   }
-  return newest;
+  return std::nullopt;
 }
 
 }  // namespace maiken::modules

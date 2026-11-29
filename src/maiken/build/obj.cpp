@@ -34,6 +34,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/source.hpp"
 #include "maiken/compiler.hpp"
 #include "maiken/defs.hpp"
+#include "maiken/dependencies.hpp"
 #include "maiken/global.hpp"
 #include "maiken/modules.hpp"
 #include "maiken/project.hpp"
@@ -52,7 +53,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <exception>
 #include <functional>
+#include <map>
+#include <optional>
 #include <queue>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_set>
@@ -105,15 +109,13 @@ void maiken::Application::compile(mkn::kul::hash::set::String& objects)
   CompilerPrinter::print_for(*this);
 
   CompilerValidation::check_compiler_for(*this, sources);
-  std::vector<mkn::kul::File> cacheFiles;
-  auto src_objs = all_sources_from(*this, sources, objects, cacheFiles);
+  auto src_objs = all_sources_from(*this, sources, objects);
 
-  compile(src_objs, objects, cacheFiles);
+  compile(src_objs, objects);
 }
 
 void maiken::Application::compile(std::vector<std::pair<maiken::Source, std::string>>& src_objs,
-                                  mkn::kul::hash::set::String& objects,
-                                  std::vector<mkn::kul::File>& cacheFiles)
+                                  mkn::kul::hash::set::String& objects)
     KTHROW(mkn::kul::Exception) {
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
   std::vector<std::shared_ptr<maiken::dist::Post>> posts;
@@ -183,18 +185,53 @@ void maiken::Application::compile(std::vector<std::pair<maiken::Source, std::str
     mkn::kul::File object_file(so.second);
     if (!object_file.dir()) object_file.dir().mk();
   }
-  if (!src_objs.empty()) compile(sourceQueue, objects, cacheFiles);
+  if (!src_objs.empty()) compile(sourceQueue, objects);
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
   ctp.finish().join();
   ctp.rethrow();
 #endif  //  MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
-
-  if (MKN_TIMESTAMPS) writeTimeStamps(objects, cacheFiles);
 }
 
+namespace {
+// units with their dependency file arguments and commands (by object), those whose objects are up
+//  to date left out, and the importers of C++ modules whose interfaces are rebuilt put back
+std::vector<maiken::CompilationUnit> to_build(std::vector<maiken::CompilationUnit> const& units,
+                                              maiken::dependencies::Records& records,
+                                              std::map<std::string, std::string>& commands) {
+  std::vector<maiken::CompilationUnit> all;
+  std::set<std::string> stale;
+  for (auto const& u : units) {
+    auto args = u.args;
+    auto const dep = u.comp->dependencyArgs(maiken::dependencies::file_for(u.out));
+    args.insert(args.end(), dep.begin(), dep.end());
+    auto const& unit =
+        all.emplace_back(u.app, u.comp, u.compiler, args, u.in, u.out, u.mode, u.dryRun);
+    auto const& command = commands[u.out] = unit.compileString();
+    if (dep.empty() || !records.fresh(u.out, command)) stale.insert(u.out);
+  }
+  std::map<std::string, std::string> provider;  // module, object
+  for (auto const& [object, r] : records.all())
+    for (auto const& m : r.provides) provider[m] = object;
+  for (bool more = true; more;) {
+    more = false;
+    for (auto const& [object, r] : records.all())
+      if (commands.count(object) && !stale.count(object))
+        for (auto const& m : r.imports)
+          if (auto const it = provider.find(m); it != provider.end() && stale.count(it->second)) {
+            stale.insert(object);
+            more = true;
+            break;
+          }
+  }
+  std::vector<maiken::CompilationUnit> out;
+  for (auto const& u : all)
+    if (stale.count(u.out)) out.push_back(u);
+  return out;
+}
+}  // namespace
+
 void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::string>>& sourceQueue,
-                                  mkn::kul::hash::set::String& objects,
-                                  std::vector<mkn::kul::File>& cacheFiles)
+                                  mkn::kul::hash::set::String& objects)
     KTHROW(mkn::kul::Exception) {
   MKN_KUL_DBG_FUNC_ENTER;
 
@@ -205,11 +242,27 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
   std::vector<maiken::CompilationUnit> c_units;
   std::queue<std::pair<maiken::Source, std::string>> cQueue;
 
+  std::set<std::string> current;  // every object of the profile's sources
   while (sourceQueue.size() > 0) {
     cQueue.push(sourceQueue.front());
+    current.insert(sourceQueue.front().second);
     c_units.emplace_back(tc.compilationUnit(sourceQueue.front()));
     sourceQueue.pop();
   }
+
+  // incremental: only objects not up to date are built (doc/mkn/man/behaviour.md)
+  std::optional<dependencies::Records> records;
+  std::map<std::string, std::string> commands;
+  std::map<std::string, modules::Uses> uses;
+  bool remote = false;  // --nodes: everything is built
+#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+  remote = AppVars::INSTANCE().nodes();
+#endif  //  MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+  if (dependencies::enabled() && !remote)
+    c_units = to_build(c_units, records.emplace(*this), commands);
+  else if (!dryRun)
+    dependencies::clear(*this);
+  std::vector<std::string> built;
 
   std::mutex mute;
   std::vector<CompilerProcessCapture> cpcs;
@@ -244,6 +297,7 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
     {
       std::lock_guard<std::mutex> lock(mute);
       cpcs.push_back(cpc);
+      if (!cpc.exception()) built.push_back(c_unit.out);
     }
 
     try {
@@ -257,7 +311,7 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
 
   // a wave's units at once, the next wave once it is done (C++ modules: imports first)
   bool failed = false, pool_failed = false;
-  for (auto const& wave : modules::waves(*this, c_units)) {
+  for (auto const& wave : modules::waves(*this, c_units, records ? &uses : nullptr)) {
     if (failed || wave.empty()) continue;
     mkn::kul::ThreadPool<> ctp(AppVars::INSTANCE().threads());
     for (auto const& unit : wave) {
@@ -271,6 +325,25 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
                return static_cast<bool>(c.exception());
              });
     pool_failed = pool_failed || static_cast<bool>(ctp.exception());
+  }
+
+  if (records && !dryRun) {  // what each object built was built from; failed ones built again
+    std::set<std::string> const ok(built.begin(), built.end());
+    for (auto const& u : c_units) {
+      auto files =
+          ok.count(u.out) ? u.comp->dependencies(dependencies::file_for(u.out)) : std::nullopt;
+      if (!files) {
+        records->forget(u.out);
+        continue;
+      }
+      modules::Uses used;
+      if (auto const it = uses.find(u.out); it != uses.end()) used = it->second;
+      for (auto const& m : used.imports)
+        if (auto const f = modules::built_interface(*this, *u.comp, m)) files->push_back(*f);
+      records->record(u.out, commands.at(u.out), *files, used.imports, used.provides);
+    }
+    if (!failed) records->prune(current);
+    records->save();
   }
 
   if (AppVars::INSTANCE().dump()) {
@@ -293,7 +366,6 @@ void maiken::Application::compile(std::queue<std::pair<maiken::Source, std::stri
     mkn::kul::Dir dir(mkn::kul::File(cQueue.front().second).dir());
     if (dir.real() != tmpD.real()) {
       objects.insert(cQueue.front().second);
-      cacheFiles.emplace_back(mkn::kul::File(cQueue.front().first.in));
     }
     cQueue.pop();
   }

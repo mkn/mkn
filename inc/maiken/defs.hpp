@@ -72,9 +72,6 @@ using namespace maiken::lang::defs;
 #define MKN_REMOTE_MOD "https://u:p@github.com/mkn-mod/ https://u:p@gitlab.com/mkn-mod/"
 #endif /* MKN_REMOTE_MOD */
 
-#ifndef MKN_TIMESTAMPS
-#define MKN_TIMESTAMPS 0
-#endif /* MKN_TIMESTAMPS */
 
 #ifndef MKN_VERSION
 #define MKN_VERSION master
