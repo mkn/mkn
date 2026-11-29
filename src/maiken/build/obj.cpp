@@ -145,7 +145,10 @@ void maiken::Application::compile(std::vector<std::pair<maiken::Source, std::str
   size_t threads = 0;
 
   auto& hosts(maiken::dist::RemoteCommandManager::INST().hosts());
-  if (AppVars::INSTANCE().nodes()) {
+  std::vector<std::string> names;
+  for (auto const& so : src_objs) names.push_back(so.first.in);
+  // C++ modules compile in import order, on this host
+  if (AppVars::INSTANCE().nodes() && !modules::used(*this, names)) {
     threads =
         (hosts.size() < AppVars::INSTANCE().nodes()) ? hosts.size() : AppVars::INSTANCE().nodes();
   }

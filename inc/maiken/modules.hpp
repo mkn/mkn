@@ -35,6 +35,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "maiken/compiler.hpp"
 
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,7 +45,7 @@ class Application;
 
 namespace modules {
 
-// a module interface unit by its file type (cppm, ixx, ...)
+// a module interface unit by its file type (cppm, ccm, cxxm, c++m)
 bool is_interface(std::string const& file);
 
 // units compiled one wave after the other, the units of a wave at once: one wave of the units
@@ -52,6 +54,13 @@ bool is_interface(std::string const& file);
 //  module interfaces (bin/<profile>/pcm)
 std::vector<std::vector<CompilationUnit>> waves(Application const& app,
                                                 std::vector<CompilationUnit> const& units);
+
+// app builds or imports named modules: an interface among sources, or built interfaces of its own
+//  or of a dependency
+bool used(Application const& app, std::vector<std::string> const& sources);
+
+// the last write of a dependency's built module interface, if any
+std::optional<std::filesystem::file_time_type> newest_dependency_interface(Application const& app);
 
 }  // namespace modules
 }  // namespace maiken

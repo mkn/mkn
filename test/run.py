@@ -44,9 +44,14 @@ def module_clang():
 CLANG = None if OS == "win" else module_clang()
 
 
-def modules(args, ok, has=(), lacks=()):
-    """test/modules: a real build of a copy, with a settings file for CLANG"""
+def modules(args, ok, has=(), lacks=(), before=(), edit=None, needs=None):
+    """test/modules: a real build of a copy (in a directory with a space), with a settings file for
+    CLANG; "before": builds first, then "edit" (file, old, new), then args; "needs": a feature of
+    mkn -v, e.g. ts (MKN_TIMESTAMPS)"""
     return dict(
+        before=[[*b, "-t", "4"] for b in before],
+        edit=edit,
+        needs=needs,
         name=f"modules {' '.join(args)}",
         cwd=os.path.join(TEST, "modules"),
         copy=True,
@@ -213,14 +218,22 @@ CASES = [
     source("map_key", "c.yaml", ok=False, has=['unknown key "path"']),
     source("map_paths_file", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
     source("map_files_dir", "c.yaml", ok=False, has=["files: a directory", ": dir"]),
+    source("map_paths_mixed", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
+    source("map_files_mixed", "c.yaml", ok=False, has=["files: a directory", ": dir"]),
     source("map_skip_unused_path", "c_S.yaml", ok=False, has=["skip: no source under", "headers"]),
     source("map_skip_unused_regex", "c_S.yaml", ok=False, has=["skip: no source matches nope"]),
     source("map_skip_bad_regex", "c.yaml", ok=False, has=["skip: not a path, nor a regex: ("]),
     # C++ modules: a partition, waves within a profile, a dependent finding the built interfaces
-    modules(["build", "run", "-dK", "-p", "app"], ok=True, has=["Creating bin:"]),
+    modules(["build", "run", "-dK", "-p", "app"], ok=True, has=["four=4 three=3"]),
     # a unit that does not compile, left out by src: skip:
     modules(["build", "-K", "-p", "skipped"], ok=True, lacks=["broken"]),
     modules(["build", "-K", "-p", "cycle"], ok=False, has=["an import cycle among"]),
+    # MKN_TIMESTAMPS: an importer changed alone finds the profile's built interfaces
+    modules(["build", "-K", "-p", "maths"], ok=True, needs="ts", before=[["build", "-K", "-p", "maths"]],
+            edit=("maths/user.cpp", "twice(2)", "twice(2) + 0")),
+    # MKN_TIMESTAMPS: an exported constant changed rebuilds its importers, of dependents too
+    modules(["build", "run", "-dK", "-p", "app"], ok=True, needs="ts", has=["four=8 three=4"],
+            before=[["build", "-dK", "-p", "app"]], edit=("maths/add.cppm", "one = 1", "one = 2")),
     # pub_arg: a string always applies, a map keyed as if_arg for the declaring profile
     pub("base", ["-p", "static"], has=BASE_STATIC, lacks=["BASE_NOT_SHARED"]),
     # a dependent gets its dependency's public arguments, not its private ones
@@ -263,13 +276,25 @@ def run(mkn, case):
     with tempfile.TemporaryDirectory() as home:
         cwd, args = case["cwd"], case["args"]
         if case.get("copy"):  # a real build: in a copy, so nothing is written under test/
-            cwd = shutil.copytree(cwd, os.path.join(home, "project"))
+            cwd = shutil.copytree(cwd, os.path.join(home, "a project"))
         if "settings" in case:
             settings = os.path.join(home, "settings.yaml")
             with open(settings, "w") as f:
                 f.write(case["settings"])
             args = [*args, "-x", settings]
         env = None
+        for b in case.get("before") or ():
+            pre = subprocess.run([mkn, *b, "-x", settings], cwd=cwd, capture_output=True, text=True)
+            if pre.returncode:
+                return [f"before {' '.join(b)}: exit {pre.returncode}"], pre.stdout + pre.stderr
+        if edit := case.get("edit"):
+            path = os.path.join(cwd, edit[0])
+            with open(path) as f:
+                text = f.read()
+            with open(path, "w") as f:
+                f.write(text.replace(edit[1], edit[2]))
+            stamp = os.stat(path).st_mtime + 2  # newer than its object whatever the clock's step
+            os.utime(path, (stamp, stamp))
         if case.get("unset"):
             env = {k: v for k, v in os.environ.items() if k not in case["unset"]}
         if "home" in case:  # a fresh HOME with this default settings file
@@ -306,8 +331,13 @@ def main():
         sys.exit(2)
     mkn = os.path.abspath(sys.argv[1])
     failed = 0
+    version = subprocess.run([mkn, "-v"], capture_output=True, text=True).stdout
+    features = re.search(r"w/\[([^\]]*)\]", version)
+    features = features.group(1).split(",") if features else []
     skipped = 0
     for case in CASES:
+        if not case.get("skip") and case.get("needs") and case["needs"] not in features:
+            case["skip"] = f"mkn without {case['needs']}"
         if case.get("skip"):
             skipped += 1
             print(f"SKIP {case['name']}: {case['skip']}")

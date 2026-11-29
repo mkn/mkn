@@ -44,7 +44,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -66,6 +68,29 @@ std::string json_string(std::string const& s) {
   }
   return out + "\"";
 }
+
+// a path as escm() gives it, unescaped: the scan database's paths are read as they are
+std::string plain(std::string const& s) {
+  std::string out;
+#if MKN_KUL_IS_WIN
+  for (std::size_t i = 0; i < s.size(); ++i)  // backslashes doubled
+    if (out += s[i]; s[i] == '\\' && i + 1 < s.size() && s[i + 1] == '\\') ++i;
+#else
+  for (std::size_t i = 0; i < s.size(); ++i)  // a backslash before what it escapes
+    if (s[i] != '\\' || ++i < s.size()) out += s[i];
+#endif
+  return out;
+}
+
+// a directory holding built module interfaces
+bool has_interfaces(std::string const& dir) {
+  std::error_code ec;
+  for (auto const& e : std::filesystem::directory_iterator(dir, ec))
+    if (e.path().extension() == ".pcm") return true;
+  return false;
+}
+
+std::string pcm_dir(Application const& app) { return app.buildDir().join("pcm"); }
 
 // the command without launcher prefixes (ccache ...): the scanner reads the compiler's own
 std::string scan_command(CompilationUnit const& unit) {
@@ -98,10 +123,10 @@ CompilationUnit with_args(CompilationUnit const& unit, std::vector<std::string> 
 // the module interface directories units of app find: its own, then its dependencies'
 std::vector<std::string> prebuilt_dirs(Application const& app, bool const own) {
   std::vector<std::string> dirs;
-  if (own) dirs.push_back(mkn::kul::Dir(app.buildDir().join("pcm"), true).real());
+  if (own) dirs.push_back(mkn::kul::Dir(app.buildDir().join("pcm"), true).escr());
   for (auto const* dep : app.dependencies())
     if (mkn::kul::Dir const d(dep->buildDir().join("pcm")); d)
-      if (std::find(dirs.begin(), dirs.end(), d.real()) == dirs.end()) dirs.push_back(d.real());
+      if (std::find(dirs.begin(), dirs.end(), d.escr()) == dirs.end()) dirs.push_back(d.escr());
   return dirs;
 }
 
@@ -119,8 +144,9 @@ std::map<std::string, Rule> scan(Application const& app, std::vector<Compilation
     for (std::size_t i = 0; i < units.size(); ++i) {
       auto const& u = units[i];
       w << (i ? ",\n" : "\n") << "{\"directory\": " << json_string(app.project().dir().real())
-        << ", \"command\": " << json_string(scan_command(u)) << ", \"file\": " << json_string(u.in)
-        << ", \"output\": " << json_string(u.out) << "}";
+        << ", \"command\": " << json_string(scan_command(u))
+        << ", \"file\": " << json_string(plain(u.in))
+        << ", \"output\": " << json_string(plain(u.out)) << "}";
     }
     w << "\n]\n";
   }
@@ -149,7 +175,7 @@ bool is_interface(std::string const& file) {
   auto const dot = file.rfind('.');
   if (dot == std::string::npos) return false;
   auto const ext = file.substr(dot + 1);
-  for (auto const* e : {"cppm", "ccm", "cxxm", "c++m", "ixx", "mpp"})
+  for (auto const* e : {"cppm", "ccm", "cxxm", "c++m"})
     if (ext == e) return true;
   return false;
 }
@@ -158,7 +184,9 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
                                                 std::vector<CompilationUnit> const& units) {
   std::vector<CompilationUnit> modular, other;  // compilers with named modules, and without
   for (auto const& u : units) (u.comp->namedModules() ? modular : other).push_back(u);
+  // its own: interfaces to build, or built before (MKN_TIMESTAMPS: only importers changed)
   bool const own =
+      has_interfaces(pcm_dir(app)) ||
       std::any_of(modular.begin(), modular.end(), [](auto const& u) { return is_interface(u.in); });
   auto const dirs = prebuilt_dirs(app, own);
   if (modular.empty() || dirs.empty()) return {units};
@@ -182,7 +210,7 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
   for (bool first = true; !pending.empty(); first = false) {
     std::vector<CompilationUnit const*> ready, later;
     for (auto const* u : pending) {
-      auto const it = rules.find(u->out);
+      auto const it = rules.find(plain(u->out));
       bool const go =
           it == rules.end() ||
           std::all_of(it->second.requires_.begin(), it->second.requires_.end(),
@@ -198,7 +226,7 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
     for (auto const* u : ready) {
       auto args = prebuilt(*u);
       bool modular_unit = false;
-      if (auto const it = rules.find(u->out); it != rules.end()) {
+      if (auto const it = rules.find(plain(u->out)); it != rules.end()) {
         modular_unit = !it->second.provides.empty() || !it->second.requires_.empty();
         for (auto const& m : it->second.provides)
           for (auto const& a :
@@ -208,11 +236,31 @@ std::vector<std::vector<CompilationUnit>> waves(Application const& app,
       out.back().push_back(with_args(*u, args, modular_unit));
     }
     for (auto const* u : ready)
-      if (auto const it = rules.find(u->out); it != rules.end())
+      if (auto const it = rules.find(plain(u->out)); it != rules.end())
         done.insert(it->second.provides.begin(), it->second.provides.end());
     pending = std::move(later);
   }
   return out;
+}
+
+bool used(Application const& app, std::vector<std::string> const& sources) {
+  if (std::any_of(sources.begin(), sources.end(), [](auto const& s) { return is_interface(s); }) ||
+      has_interfaces(pcm_dir(app)))
+    return true;
+  auto const& deps = app.dependencies();
+  return std::any_of(deps.begin(), deps.end(),
+                     [](auto const* d) { return has_interfaces(pcm_dir(*d)); });
+}
+
+std::optional<std::filesystem::file_time_type> newest_dependency_interface(Application const& app) {
+  std::optional<std::filesystem::file_time_type> newest;
+  for (auto const* dep : app.dependencies()) {
+    std::error_code ec;
+    for (auto const& e : std::filesystem::directory_iterator(pcm_dir(*dep), ec))
+      if (e.path().extension() == ".pcm")
+        if (auto const t = e.last_write_time(ec); !ec && (!newest || t > *newest)) newest = t;
+  }
+  return newest;
 }
 
 }  // namespace maiken::modules

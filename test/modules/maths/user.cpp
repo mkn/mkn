@@ -1,2 +1,2 @@
 import maths;
-int four() { return twice(2); }
+int four() { return twice(2) * one; }

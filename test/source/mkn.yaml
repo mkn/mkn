@@ -65,6 +65,16 @@ profile:
   src:
     files: dir
 
+- name: map_paths_mixed
+  lang: c
+  src:
+    paths: dir named.S
+
+- name: map_files_mixed
+  lang: c
+  src:
+    files: named.S dir
+
 - name: map_skip_unused_path
   lang: c
   src:

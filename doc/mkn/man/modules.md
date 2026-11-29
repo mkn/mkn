@@ -2,8 +2,8 @@
 
 maiken builds C++20 named modules with clang (20 or newer, with its `clang-scan-deps`). Nothing
 needs turning on: a profile whose sources include module interface units (`.cppm`, `.ccm`,
-`.cxxm`, `.c++m`, `.ixx`, `.mpp`), or whose dependencies built some, is built as below. Other
-builds are unchanged.
+`.cxxm`, `.c++m`), or whose dependencies built some, is built as below. Other builds are
+unchanged.
 
 ```yaml
 profile:
@@ -49,6 +49,18 @@ reads holds, so ccache would reuse a stale object after an interface changed. A 
 or imports a module is compiled without the settings' launcher prefixes (`ccache ...`); the others
 keep them.
 
+## Timestamps
+
+With `MKN_TIMESTAMPS` (only changed sources compile), an import is the same text whatever the
+interface it reads holds, so an unchanged importer would keep a stale object. A changed interface
+unit rebuilds every unit of its profile; a dependency's built interface newer than an object
+rebuilds that object.
+
+## Distributed compilation
+
+`--nodes` sends no units of a profile that builds or imports modules to other hosts: they compile
+here, in import order.
+
 ## Settings
 
 - `MKN_CLANG_SCAN_DEPS`: the scanner, else `clang-scan-deps` beside the compiler with its version
@@ -67,4 +79,4 @@ leaves them out (`skip:`): [mkn.yaml](yaml.md).
 
 ## Not yet
 
-gcc (its module mapper, `.gcm`), MSVC (`.ifc`) and `import std`.
+gcc (its module mapper, `.gcm`), MSVC (`.ifc`, `.ixx`) and `import std`.
