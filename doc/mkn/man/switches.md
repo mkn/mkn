@@ -28,12 +28,6 @@ version: ver.si.on
 
 will expect folder `${LOCAL_REPO}/project/ver/si/on`, otherwise `${LOCAL_REPO}/project/ver.si.on`
 
-## `MKN_TIMESTAMPS`
-
-Type: bool, default: `0`
-
-Logs timestamps of source/includes to skip files with no changes. See [timestamp logging](behaviour.md#timestamp-logging).
-
 ## `MKN_REMOTE_EXEC`
 
 Type: bool, default: `1`

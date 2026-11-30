@@ -33,7 +33,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/regex.hpp"
 #include "maiken/property.hpp"
 #include "maiken/compiler/compilers.hpp"
-#include "maiken/modules.hpp"
 #include "maiken/project.hpp"
 #include "maiken/source.hpp"
 #include "mkn/kul/cli.hpp"
@@ -254,29 +253,6 @@ maiken::Application::sourceMap() const {
   return sm;
 }
 
-bool maiken::Application::incSrc(mkn::kul::File const& file) const {
-  bool c = 1;
-  if (MKN_TIMESTAMPS) {
-    std::string const& rl(file.mini());
-    c = !stss.count(rl);
-    if (!c) {
-      size_t const mod = file.timeStamps().modified();
-      if (mod == (*stss.find(rl)).second) {
-        for (auto const& i : includes()) {
-          mkn::kul::Dir inc(i.first);
-          if (itss.count(inc.mini()) && includeStamps.count(inc.mini())) {
-            if ((*includeStamps.find(inc.mini())).second != (*itss.find(inc.mini())).second) c = 1;
-          } else
-            c = 1;
-          if (c) break;
-        }
-      } else
-        c = 1;
-    }
-  }
-  return c;
-}
-
 std::vector<maiken::Source> maiken::tests_for(Application const& app) {
   std::vector<maiken::Source> testV;
   for (auto const& p : app.testFiles()) {
@@ -289,36 +265,15 @@ std::vector<maiken::Source> maiken::tests_for(Application const& app) {
 
 std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
     Application const& app, Application::SourceMap const& sources,
-    mkn::kul::hash::set::String& objects, std::vector<mkn::kul::File>& cacheFiles) {
+    mkn::kul::hash::set::String& objects) {
   mkn::kul::os::PushDir pushd(app.project().dir());
 
   mkn::kul::Dir const objD(app.buildDir().join("obj"), 1), tmpD(app.buildDir().join("tmp"), 1);
   std::vector<std::pair<maiken::Source, std::string>> source_objects;
 
-  // C++ modules: an import reads as the same text whatever the interface holds, so a changed
-  //  interface rebuilds its whole profile, a dependency's built interface the objects before it
-  bool interface_changed = false;
-  std::optional<std::filesystem::file_time_type> newest;
-  if (MKN_TIMESTAMPS) {
-    for (auto const& ft : sources)
-      for (auto const& kv : ft.second)
-        for (auto const& s : kv.second)
-          if (modules::is_interface(s.in) && app.incSrc(mkn::kul::File(s.in)))
-            interface_changed = true;
-    newest = modules::newest_dependency_interface(app);
-  }
-  auto const stale = [&](mkn::kul::File const& object) {
-    if (interface_changed) return true;
-    std::error_code ec;
-    auto const t = std::filesystem::last_write_time(object.real(), ec);
-    return newest && (ec || t < *newest);
-  };
-
   auto const _source = [&](auto& s, auto dir) {
     mkn::kul::File const source(s.in);
     mkn::kul::File object(source_object(s.in), dir);
-    if (!app.incSrc(source) && !stale(object)) return;
-
     source_objects.emplace_back(Source(source.mini(), s.args), object.mini());
   };
 
@@ -337,7 +292,6 @@ std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
         for (auto const& s : kv.second) {
           mkn::kul::File source(s.in);
           objects.insert(source.mini());
-          cacheFiles.push_back(source);
         }
     } else {
       for (auto const& kv : ft.second)
@@ -352,7 +306,6 @@ std::vector<std::pair<maiken::Source, std::string>> maiken::all_sources_from(
             ->sourceIsBin()) {  // e.g. C#: linked as it is, like the other sources of its type
       mkn::kul::File source(entry->in);
       objects.insert(source.mini());
-      cacheFiles.push_back(source);
     } else
       _source(*entry, tmpD);
   }

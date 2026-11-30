@@ -11,6 +11,7 @@ clang (20 or newer, with clang-scan-deps), skipped without one.
 Add a case to CASES, with a project directory under test/ when none fits.
 """
 
+import glob
 import os
 import re
 import shutil
@@ -45,14 +46,12 @@ def module_clang():
 CLANG = None if OS == "win" else module_clang()
 
 
-def modules(args, ok, has=(), lacks=(), before=(), edit=None, needs=None):
+def modules(args, ok, has=(), lacks=(), before=(), edit=None):
     """test/modules: a real build of a copy (in a directory with a space), with a settings file for
-    CLANG; "before": builds first, then "edit" (file, old, new), then args; "needs": a feature of
-    mkn -v, e.g. ts (MKN_TIMESTAMPS)"""
+    CLANG; "before": builds first, then "edit" (file, old, new), then args"""
     return dict(
         before=[[*b, "-t", "4"] for b in before],
         edit=edit,
-        needs=needs,
         name=f"modules {' '.join(args)}",
         cwd=os.path.join(TEST, "modules"),
         copy=True,
@@ -67,6 +66,28 @@ def modules(args, ok, has=(), lacks=(), before=(), edit=None, needs=None):
         ok=ok,
         has=has,
         lacks=lacks,
+    )
+
+
+def incremental(args, compiled=(), skipped=(), edit=None, remove=None, ok=True, gone=()):
+    """test/incremental: a real build of a copy, then edit or remove, then args; "compiled" /
+    "skipped": sources a command line ends with, or none does (relative or absolute, any compiler's
+    argument order); "gone": globs that must match nothing after"""
+    return dict(
+        name=f"incremental {' '.join(args)} {edit or remove or ''}".rstrip(),
+        cwd=os.path.join(TEST, "incremental"),
+        copy=True,
+        slashes=True,
+        before=[["build", "-t", "4"]],
+        edit=edit,
+        remove=remove,
+        gone=gone,
+        args=[*args, "-t", "4"],
+        ok=ok,
+        has=(),
+        lacks=(),
+        compiled=compiled,
+        skipped=skipped,
     )
 
 
@@ -158,6 +179,7 @@ def pub(project, args=(), ok=True, has=(), lacks=(), once=()):
     )
 
 
+SOURCES = ["src/a.cpp", "src/b.cpp", "main.cpp"]  # test/incremental
 BASE_STATIC = ["BASE_PUB", "BASE_OS", "BASE_STATIC", "BASE_GXX"]
 
 CASES = [
@@ -229,12 +251,24 @@ CASES = [
     # a unit that does not compile, left out by src: skip:
     modules(["build", "-K", "-p", "skipped"], ok=True, lacks=["broken"]),
     modules(["build", "-K", "-p", "cycle"], ok=False, has=["an import cycle among"]),
-    # MKN_TIMESTAMPS: an importer changed alone finds the profile's built interfaces
-    modules(["build", "-K", "-p", "maths"], ok=True, needs="ts", before=[["build", "-K", "-p", "maths"]],
+    # incremental: an importer changed alone finds the profile's built interfaces
+    modules(["build", "-K", "-p", "maths"], ok=True, before=[["build", "-K", "-p", "maths"]],
             edit=("maths/user.cpp", "twice(2)", "twice(2) + 0")),
-    # MKN_TIMESTAMPS: an exported constant changed rebuilds its importers, of dependents too
-    modules(["build", "run", "-dK", "-p", "app"], ok=True, needs="ts", has=["four=8 three=4"],
+    # incremental: an exported constant changed rebuilds its importers, of dependents too
+    modules(["build", "run", "-dK", "-p", "app"], ok=True, has=["four=8 three=4"],
             before=[["build", "-dK", "-p", "app"]], edit=("maths/add.cppm", "one = 1", "one = 2")),
+    # incremental: nothing changed, nothing compiled
+    modules(["build", "-R", "-dK", "-p", "app"], ok=True, lacks=[" -c "],
+            before=[["build", "-dK", "-p", "app"]]),
+    # incremental: only what includes a changed header, a touched file is unchanged
+    incremental(["build", "-R"], compiled=["src/a.cpp"], skipped=["src/b.cpp", "main.cpp"],
+                edit=("src/value.hpp", "value = 1", "value = 2")),
+    incremental(["build", "-R"], skipped=SOURCES, edit=("src/b.cpp", "2", "2")),
+    # incremental: another command (flags) compiles again, as does incremental off
+    incremental(["build", "-R", "-a", "-DX=1"], compiled=SOURCES),
+    incremental(["build", "-R", "-X", "mkn.compile.incremental=false"], compiled=SOURCES),
+    # incremental: a source gone takes its object with it
+    incremental(["build", "run"], remove="src/b.cpp", ok=False, gone=["bin/build/obj/*b.cpp.o*"]),
     # pub_arg: a string always applies, a map keyed as if_arg for the declaring profile
     pub("base", ["-p", "static"], has=BASE_STATIC, lacks=["BASE_NOT_SHARED"]),
     # a dependent gets its dependency's public arguments, not its private ones
@@ -285,7 +319,8 @@ def run(mkn, case):
             args = [*args, "-x", settings]
         env = None
         for b in case.get("before") or ():
-            pre = subprocess.run([mkn, *b, "-x", settings], cwd=cwd, capture_output=True, text=True)
+            x = ["-x", settings] if "settings" in case else []
+            pre = subprocess.run([mkn, *b, *x], cwd=cwd, capture_output=True, text=True)
             if pre.returncode:
                 return [f"before {' '.join(b)}: exit {pre.returncode}"], pre.stdout + pre.stderr
         if edit := case.get("edit"):
@@ -296,6 +331,8 @@ def run(mkn, case):
                 f.write(text.replace(edit[1], edit[2]))
             stamp = os.stat(path).st_mtime + 2  # newer than its object whatever the clock's step
             os.utime(path, (stamp, stamp))
+        if remove := case.get("remove"):
+            os.remove(os.path.join(cwd, remove))
         if case.get("unset"):
             env = {k: v for k, v in os.environ.items() if k not in case["unset"]}
         if "home" in case:  # a fresh HOME with this default settings file
@@ -312,6 +349,7 @@ def run(mkn, case):
             text=True,
             env=env,
         )
+        left = [g for g in case.get("gone", ()) if glob.glob(os.path.join(cwd, g))]
     out = result.stdout + (result.stderr if separate else "")
     if case.get("slashes"):  # paths as "/" whatever the OS prints (Windows: "\\", "\\\\")
         out = out.replace("\\\\", "/").replace("\\", "/")
@@ -323,6 +361,10 @@ def run(mkn, case):
     errors += [f"missing '{s}'" for s in case["has"] if s not in out]
     errors += [f"unexpected '{s}'" for s in case["lacks"] if s in out]
     errors += [f"'{s}' {out.count(s)} times" for s in case.get("once", ()) if out.count(s) != 1]
+    errors += [f"left: {g}" for g in left]
+    ends = lambda src: re.search(rf"(?m)(^|[\s\"'/]){re.escape(src)}[\"']?\s*$", out)
+    errors += [f"not compiled: {c}" for c in case.get("compiled", ()) if not ends(c)]
+    errors += [f"compiled: {c}" for c in case.get("skipped", ()) if ends(c)]
     return errors, out
 
 
@@ -332,13 +374,8 @@ def main():
         sys.exit(2)
     mkn = os.path.abspath(sys.argv[1])
     failed = 0
-    version = subprocess.run([mkn, "-v"], capture_output=True, text=True).stdout
-    features = re.search(r"w/\[([^\]]*)\]", version)
-    features = features.group(1).split(",") if features else []
     skipped = 0
     for case in CASES:
-        if not case.get("skip") and case.get("needs") and case["needs"] not in features:
-            case["skip"] = f"mkn without {case['needs']}"
         if case.get("skip"):
             skipped += 1
             print(f"SKIP {case['name']}: {case['skip']}")

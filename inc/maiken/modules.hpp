@@ -35,7 +35,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "maiken/compiler.hpp"
 
-#include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,15 +52,22 @@ bool is_interface(std::string const& file);
 //  as given when nothing provides or imports a module, else the profile's own module units
 //  scanned and waved by import, every unit finding the profile's and its dependencies' built
 //  module interfaces (bin/<profile>/pcm)
+// what a scanned unit provides and imports
+struct Uses {
+  std::vector<std::string> provides, imports;
+};
+
 std::vector<std::vector<CompilationUnit>> waves(Application const& app,
-                                                std::vector<CompilationUnit> const& units);
+                                                std::vector<CompilationUnit> const& units,
+                                                std::map<std::string, Uses>* uses = nullptr);
 
 // app builds or imports named modules: an interface among sources, or built interfaces of its own
 //  or of a dependency
 bool used(Application const& app, std::vector<std::string> const& sources);
 
-// the last write of a dependency's built module interface, if any
-std::optional<std::filesystem::file_time_type> newest_dependency_interface(Application const& app);
+// the built interface of a module, of app or of a dependency, if any
+std::optional<std::string> built_interface(Application const& app, Compiler const& comp,
+                                           std::string const& logical);
 
 }  // namespace modules
 }  // namespace maiken
