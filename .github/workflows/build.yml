@@ -55,21 +55,27 @@ jobs:
     - run: python3 res/ci/build.py manylinux_gcc
 
   # musl
+  # in docker run, not container:: the runner's node (checkout's) has no ARM musl build
   alpine:
-    runs-on: ubuntu-latest
-    container: alpine:latest
+    name: alpine (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
-    - run: apk add --no-cache bash g++ git linux-headers make python3
     - uses: actions/checkout@v6
-    - run: ./res/ci/nixish_setup.sh && make nix
-    - env:
-        MKN_GCC_PREFERRED: 1
-      run: |
-        ldd mkn
-        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
-        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
-        ldd bin/mod/mkn
-    - run: python3 res/ci/build.py alpine_gcc
+    - run: |
+        docker run --rm -e KLOG -e MKN_WITH_BIN -e MKN_VERSIONS -e MKN_GCC_PREFERRED=1 \
+          -v "$PWD:/w" -w /w alpine:latest sh -euc '
+          apk add --no-cache bash g++ git linux-headers make python3
+          git config --global --add safe.directory "*"
+          ./res/ci/nixish_setup.sh && make nix
+          ldd mkn
+          ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+          ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+          ldd bin/mod/mkn
+          python3 res/ci/build.py alpine_gcc'
 
   manylinux_arm:
     runs-on: ubuntu-26.04-arm
