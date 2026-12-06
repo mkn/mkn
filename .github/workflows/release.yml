@@ -137,25 +137,38 @@ jobs:
 
 
   # musl
+  # in docker run, not container:: the runner's node (checkout's, upload-artifact's) has no ARM
+  #  musl build
   build_alpine:
     needs: pins
-    runs-on: ubuntu-latest
-    container: alpine:latest
+    strategy:
+      matrix:
+        include:
+        - os: ubuntu-latest
+          bin: mkn_alpine
+          artifact: maiken-alpine-latest
+        - os: ubuntu-26.04-arm
+          bin: mkn_alpine_arm
+          artifact: maiken-alpine-arm-latest
+    runs-on: ${{ matrix.os }}
     env:
       PINS: ${{ needs.pins.outputs.pins }}
+      BIN: ${{ matrix.bin }}
     steps:
-    - run: apk add --no-cache bash g++ git linux-headers make
     - uses: actions/checkout@v6
       with:
         ref: ${{ env.REF }}
-    - run: ./res/ci/nixish_setup.sh && make nix
-    - env:
-        MKN_GCC_PREFERRED: 1
-      run: KLOG=3 ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 3 -g 0 -W 9 -o mkn_alpine ${PINS:+-P $PINS}
+    - run: |
+        docker run --rm -e PINS -e BIN -e KLOG=3 -e MKN_GCC_PREFERRED=1 -v "$PWD:/w" -w /w \
+          alpine:latest sh -euc '
+          apk add --no-cache bash g++ git linux-headers make
+          git config --global --add safe.directory "*"
+          ./res/ci/nixish_setup.sh && make nix
+          ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 3 -g 0 -W 9 -o "$BIN" ${PINS:+-P $PINS}'
     - uses: actions/upload-artifact@v4.4.0
       with:
-        name: maiken-alpine-latest
-        path: bin/mod/mkn_alpine
+        name: ${{ matrix.artifact }}
+        path: bin/mod/${{ matrix.bin }}
         retention-days: 1
 
   build_many_linux_arm:
@@ -260,5 +273,6 @@ jobs:
           dist/maiken-manylinux-latest/mkn_manylinux
           dist/maiken-manylinux-arm-latest/mkn_manylinux_arm
           dist/maiken-alpine-latest/mkn_alpine
+          dist/maiken-alpine-arm-latest/mkn_alpine_arm
           dist/maiken-macos-latest/mkn_arm_osx
           dist/maiken-ubuntu-arm-latest/mkn_arm_linux
