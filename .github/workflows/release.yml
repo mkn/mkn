@@ -23,6 +23,7 @@ env:
   # a merged PR builds its merge commit, an open one GitHub's merge of it
   REF: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || '' }}
   PUBLISH: ${{ github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref == 'latest' }}
+  BASE: ${{ github.base_ref }}
 
 jobs:
   pins:
@@ -45,6 +46,11 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/$version" > /dev/null; then
             echo "tag $version exists, bump mkn.yaml version"; exit 1
           fi
+        fi
+        if [ "$BASE" = master ]; then  # master's CI builds master's dependencies
+          pins=$(yq '.property // {} | keys | .[] | select(. == "*.version")' mkn.yaml | sed 's/$/=master/' | paste -sd, -)
+          echo "pins=$pins" | tee -a "$GITHUB_OUTPUT"
+          exit 0
         fi
         pins=
         for key in $(yq '.property // {} | to_entries | .[] | select(.key == "*.version" and .value == "latest") | .key' mkn.yaml); do

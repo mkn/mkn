@@ -45,6 +45,8 @@ def built(profile_dir):
 
 def run(mkn_bin, line, cwd=None, env=None):
     args = [mkn_bin] + shlex.split(line)
+    if versions := os.environ.get("MKN_VERSIONS"):  # the dependency versions CI builds
+        args += ["-P", versions]
     print(f"+ [{cwd or ROOT}] {' '.join(args)}", flush=True)
     full_env = os.environ.copy()
     if env:
