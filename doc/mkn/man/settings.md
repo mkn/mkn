@@ -24,6 +24,9 @@ property:
                                        # Dependency libraries are always linked
                                        # ("-l"/"-L") regardless of this setting - it
                                        # only controls whether they're also rpathed.
+    mkn.compile.incremental: true     # Optional, default true. Compile only objects not
+                                       # up to date; false compiles everything, see
+                                       # behaviour.md#incremental-builds.
     mkn.compile.visibility_hidden: false # Optional, default false. Compile with
                                        # "-fvisibility=hidden" (nvcc: through
                                        # -Xcompiler): symbols exported only where

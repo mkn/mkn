@@ -23,6 +23,7 @@ env:
   # a merged PR builds its merge commit, an open one GitHub's merge of it
   REF: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || '' }}
   PUBLISH: ${{ github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref == 'latest' }}
+  BASE: ${{ github.base_ref }}
 
 jobs:
   pins:
@@ -45,6 +46,11 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/$version" > /dev/null; then
             echo "tag $version exists, bump mkn.yaml version"; exit 1
           fi
+        fi
+        if [ "$BASE" = master ]; then  # master's CI builds master's dependencies
+          pins=$(yq '.property // {} | keys | .[] | select(. == "*.version")' mkn.yaml | sed 's/$/=master/' | paste -sd, -)
+          echo "pins=$pins" | tee -a "$GITHUB_OUTPUT"
+          exit 0
         fi
         pins=
         for key in $(yq '.property // {} | to_entries | .[] | select(.key == "*.version" and .value == "latest") | .key' mkn.yaml); do
@@ -130,6 +136,28 @@ jobs:
         retention-days: 1
 
 
+  # musl
+  build_alpine:
+    needs: pins
+    runs-on: ubuntu-latest
+    container: alpine:latest
+    env:
+      PINS: ${{ needs.pins.outputs.pins }}
+    steps:
+    - run: apk add --no-cache bash g++ git linux-headers make
+    - uses: actions/checkout@v6
+      with:
+        ref: ${{ env.REF }}
+    - run: ./res/ci/nixish_setup.sh && make nix
+    - env:
+        MKN_GCC_PREFERRED: 1
+      run: KLOG=3 ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 3 -g 0 -W 9 -o mkn_alpine ${PINS:+-P $PINS}
+    - uses: actions/upload-artifact@v4.4.0
+      with:
+        name: maiken-alpine-latest
+        path: bin/mod/mkn_alpine
+        retention-days: 1
+
   build_many_linux_arm:
     needs: pins
     runs-on: ubuntu-26.04-arm
@@ -189,7 +217,7 @@ jobs:
         retention-days: 1
 
   publish:
-    needs: [ pins, build, build_many_linux, build_many_linux_arm, build_arm_macos, build_arm_linux ]
+    needs: [ pins, build, build_many_linux, build_many_linux_arm, build_alpine, build_arm_macos, build_arm_linux ]
     if: github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref == 'latest'
     runs-on: ubuntu-latest
     permissions:
@@ -231,5 +259,6 @@ jobs:
           dist/maiken-ubuntu-latest/mkn_nix
           dist/maiken-manylinux-latest/mkn_manylinux
           dist/maiken-manylinux-arm-latest/mkn_manylinux_arm
+          dist/maiken-alpine-latest/mkn_alpine
           dist/maiken-macos-latest/mkn_arm_osx
           dist/maiken-ubuntu-arm-latest/mkn_arm_linux

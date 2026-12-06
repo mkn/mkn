@@ -140,11 +140,9 @@ class MKN_KUL_PUBLISH Application : public Constants {
 
   void compile(mkn::kul::hash::set::String& objects) KTHROW(mkn::kul::Exception);
   void compile(std::vector<std::pair<maiken::Source, std::string>>& src_objs,
-               mkn::kul::hash::set::String& objects, std::vector<mkn::kul::File>& cacheFiles)
-      KTHROW(mkn::kul::Exception);
+               mkn::kul::hash::set::String& objects) KTHROW(mkn::kul::Exception);
   void compile(std::queue<std::pair<maiken::Source, std::string>>& src_objs,
-               mkn::kul::hash::set::String& objects, std::vector<mkn::kul::File>& cacheFiles)
-      KTHROW(mkn::kul::Exception);
+               mkn::kul::hash::set::String& objects) KTHROW(mkn::kul::Exception);
   void build() KTHROW(mkn::kul::Exception);
   void pack() KTHROW(mkn::kul::Exception);
   void findObjects(mkn::kul::hash::set::String& objects) const;
@@ -166,10 +164,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
       KTHROW(mkn::kul::Exception);
   void showProfiles();
 
-  void writeTimeStamps(mkn::kul::hash::set::String& objects,
-                       std::vector<mkn::kul::File>& cacheFiles);
-  void loadTimeStamps() KTHROW(mkn::kul::StringException);
-
   void buildDepVec(std::string const& depVal);
   void buildDepVecRec(std::unordered_map<uint16_t, std::vector<Application*>>& dePs, int16_t ig,
                       int16_t i, mkn::kul::hash::set::String const& inc);
@@ -188,6 +182,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void findables();
 
   void addSourceLine(std::string const& o) KTHROW(mkn::kul::Exception);
+  // src: as a map: paths (directories), files, skip (paths or regexes the sources leave out)
+  void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);
   void addMainLine(std::string const& o) KTHROW(mkn::kul::Exception);
 
   void addIncludeLine(std::string const& o) KTHROW(mkn::kul::Exception);
@@ -278,7 +274,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<std::shared_ptr<ModuleLoader>> const& modules() const { return mods; }
   mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2S> const& files() const { return fs; }
   mkn::kul::hash::map::S2S const& testFiles() const { return tests; }
-  bool incSrc(mkn::kul::File const& f) const;
   std::vector<std::string> const& libraries() const { return libs; }
   // libraries() with those of dependencies that -l can't find by name (non-default
   // lib_prefix/lib_ext, e.g. python extension modules) as paths, for gcc-like linkers.
@@ -395,16 +390,17 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::unordered_map<This const*, YAML::Node> modIArgs, modCArgs, modLArgs, modTArgs, modPArgs;
   maiken::Project const& proj;
   mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2S> fs;
-  mkn::kul::hash::map::S2S cArg, cLnk, includeStamps, itss, ps, tests;
+  mkn::kul::hash::map::S2S cArg, cLnk, ps, tests;
   std::vector<std::string> pubArgs;
   mkn::kul::hash::map::S2T<std::vector<std::string>> cPubArgs;
   mkn::kul::hash::map::S2T<mkn::kul::hash::set::String> args;
-  mkn::kul::hash::map::S2T<uint64_t> stss;
   std::vector<Application*> deps, modDeps, rdeps;
   std::vector<std::shared_ptr<ModuleLoader>> mods;
   std::vector<mkn::kul::env::Var> evs;
   std::vector<std::string> compile_args, libs, paths;
   std::vector<std::pair<maiken::Source, bool>> srcs;
+  // src: skip's entries: existing paths (a directory: what is under it) and regexes
+  std::vector<std::string> skipPaths, skipRegexes;
   std::vector<std::pair<std::string, bool>> incs;
   mkn::kul::SCM const* scm = 0;
   std::vector<ProjectInfo> subs;
@@ -454,9 +450,9 @@ CompilationUnit build_compilation_unit(Application const& app, std::vector<std::
     KTHROW(mkn::kul::Exception);
 
 std::vector<Source> tests_for(Application const& app);
-std::vector<std::pair<Source, std::string>> all_sources_from(
-    Application const& app, Application::SourceMap const& sources,
-    mkn::kul::hash::set::String& objects, std::vector<mkn::kul::File>& cacheFiles);
+std::vector<std::pair<Source, std::string>> all_sources_from(Application const& app,
+                                                             Application::SourceMap const& sources,
+                                                             mkn::kul::hash::set::String& objects);
 
 class ThreadingCompiler : public Constants {
  private:

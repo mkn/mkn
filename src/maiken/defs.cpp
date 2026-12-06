@@ -35,6 +35,9 @@ constexpr char const* maiken::Constants::STR_MODE;
 constexpr char const* maiken::Constants::STR_ENV;
 constexpr char const* maiken::Constants::STR_INC;
 constexpr char const* maiken::Constants::STR_SRC;
+constexpr char const* maiken::Constants::STR_SRC_PATHS;
+constexpr char const* maiken::Constants::STR_SRC_FILES;
+constexpr char const* maiken::Constants::STR_SRC_SKIP;
 
 constexpr char const* maiken::Constants::STR_TYPE;
 

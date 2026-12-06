@@ -266,7 +266,7 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
           if (s.size()) {
             mkn::kul::Dir d(Properties::RESOLVE(*ptr, s));  // the settings file's own, -X
             if (d)
-              paths.push_back(d.escr());
+              paths.push_back(d.real());
             else
               KEXIT(1, "library path does not exist\n", d.path(), "\n", ptr->file());
           }

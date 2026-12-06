@@ -55,7 +55,7 @@ std::vector<std::string> resolve_includes(Application const& app) {
   std::vector<std::string> incs;
   for (auto const& s : app.includes()) {
     mkn::kul::Dir const d(s.first);
-    std::string const m = d.escm();
+    std::string const m = d.mini();
     incs.push_back(m.empty() ? "." : m);
   }
   return incs;
@@ -77,7 +77,8 @@ CompilationUnit build_compilation_unit(Application const& app, std::vector<std::
   // list - a module reading a real compile command via per_compiler_command
   // doesn't need to know about compile args/incs formatting separately.
   std::vector<std::string> args{app.compileArgs()};
-  for (auto const& inc : incs) args.push_back(comp->includeArg(inc));
+  for (auto const& inc : incs)
+    for (auto& a : comp->includeArgs(inc)) args.push_back(std::move(a));
 
   if (app.arguments().count(fileType) > 0)
     for (std::string const& o : (*app.arguments().find(fileType)).second)
