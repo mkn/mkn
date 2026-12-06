@@ -51,6 +51,23 @@ jobs:
         ldd bin/mod/mkn
     - run: python3 res/ci/build.py manylinux_gcc
 
+  # musl
+  alpine:
+    runs-on: ubuntu-latest
+    container: alpine:latest
+    steps:
+    - run: apk add --no-cache bash g++ git linux-headers make python3
+    - uses: actions/checkout@v6
+    - run: ./res/ci/nixish_setup.sh && make nix
+    - env:
+        MKN_GCC_PREFERRED: 1
+      run: |
+        ldd mkn
+        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9
+        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
+        ldd bin/mod/mkn
+    - run: python3 res/ci/build.py alpine_gcc
+
   manylinux_arm:
     runs-on: ubuntu-26.04-arm
     container: quay.io/pypa/manylinux_2_28_aarch64:latest
