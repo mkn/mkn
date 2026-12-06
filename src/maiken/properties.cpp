@@ -90,8 +90,9 @@ void maiken::Properties::NOT_FIXED(std::string const& key, std::string const& wh
 }
 
 bool maiken::Properties::SETTINGS_KEY(std::string const& key) {
-  for (auto const* k : {"mkn.bin.key", "mkn.with.bin", "mkn.link.rpathing",
-                        "mkn.compile.visibility_hidden", "mkn.env.automatic"})
+  for (auto const* k :
+       {"mkn.bin.key", "mkn.with.bin", "mkn.link.rpathing", "mkn.compile.incremental",
+        "mkn.compile.visibility_hidden", "mkn.env.automatic"})
     if (key == k) return true;
   for (auto const* prefix : {"mkn.flags.", "mkn.compile.flags.", "mkn.link.flags."})
     if (key.rfind(prefix, 0) == 0) return true;

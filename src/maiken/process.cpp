@@ -98,7 +98,6 @@ void maiken::Application::process() KTHROW(mkn::kul::Exception) {
       app.buildDir().rm();
       mkn.rm();
     }
-    app.loadTimeStamps();
 
     mkn::kul::hash::set::String objects;
     if (cmds.count(STR_BUILD) || cmds.count(STR_COMPILE)) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Module-loader test driver, keyed by a "build_job_id" (ubuntu_gcc,
-ubuntu_clang, manylinux_gcc, manylinux_arm_gcc, macos_clang, win_cl,
+ubuntu_clang, manylinux_gcc, manylinux_arm_gcc, alpine_gcc, macos_clang, win_cl,
 win_clang).
 
 .github/workflows/build.yml already built the mkn binaries this script uses,
@@ -45,6 +45,8 @@ def built(profile_dir):
 
 def run(mkn_bin, line, cwd=None, env=None):
     args = [mkn_bin] + shlex.split(line)
+    if versions := os.environ.get("MKN_VERSIONS"):  # the dependency versions CI builds
+        args += ["-P", versions]
     print(f"+ [{cwd or ROOT}] {' '.join(args)}", flush=True)
     full_env = os.environ.copy()
     if env:
@@ -98,7 +100,11 @@ def prebuilt(mkn_bin, settings, args):
         if not marked:  # .<library>.prebuilt, the library's marker
             errors.append(f"no marker in {cache}")
         if errors:
-            print(f"FAILED prebuilt {name}: {', '.join(errors)}", file=sys.stderr)
+            print(f"FAILED prebuilt {name}: {', '.join(errors)}"
+                  f" (exit 0x{result.returncode & 0xFFFFFFFF:X})", file=sys.stderr)
+            # again, not captured: output mkn buffered is lost when it stops abnormally
+            print(f"+ again, KLOG=3: {' '.join(cmd)}", flush=True)
+            subprocess.run(cmd, cwd=cwd, env=dict(env or os.environ, KLOG="3"))
             sys.exit(1)
         print(f"PASS prebuilt {name}", flush=True)
 
@@ -381,15 +387,17 @@ def default_settings(mkn_bin, vcvars=False):
         sys.exit(1)
 
 
-def nix_test(std_args, env, full):
-    """ubuntu_gcc / ubuntu_clang / manylinux_gcc."""
+def nix_test(std_args, env, full, prebuilt_release=True):
+    """ubuntu_gcc / ubuntu_clang / manylinux_gcc / alpine_gcc. prebuilt_release: the libc has a
+    parse.yaml release binary (not musl: built from source there)."""
     a = f'-a "{std_args}"'
     run(BOOTSTRAP, f"build {a} -dtO 2 -g 0 -W 9", cwd=DEP_DIR, env=env)
     run(BOOTSTRAP, f"build -dtp test_mod {a} -O 2 -g 0 -W 9", env=env)
     run(built("mod"), f"build test pack -tp test {a} -O 2 -g 0 -W 9", env=env)
     behaviour(built("mod"))
     manifest(built("mod"), std_args, env)
-    prebuilt(built("mod"), "bin_nix", "-std=c++20")
+    if prebuilt_release:
+        prebuilt(built("mod"), "bin_nix", "-std=c++20")
     rpath(built("mod"), std_args, env)
     settings_super(built("mod"), env)
     settings_property(built("mod"), env)
@@ -460,6 +468,8 @@ JOBS = {
         "-std=c++20 -fPIC", {"MKN_GCC_PREFERRED": "1"}, full=False),
     "manylinux_arm_gcc": lambda: nix_test(
         "-std=c++20 -fPIC", {"MKN_GCC_PREFERRED": "1"}, full=False),
+    "alpine_gcc": lambda: nix_test(
+        "-std=c++20 -fPIC", {"MKN_GCC_PREFERRED": "1"}, full=False, prebuilt_release=False),
     "macos_clang": job_macos_clang,
     "win_cl": job_win_cl,
     "win_clang": job_win_clang,

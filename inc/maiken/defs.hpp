@@ -72,9 +72,6 @@ using namespace maiken::lang::defs;
 #define MKN_REMOTE_MOD "https://u:p@github.com/mkn-mod/ https://u:p@gitlab.com/mkn-mod/"
 #endif /* MKN_REMOTE_MOD */
 
-#ifndef MKN_TIMESTAMPS
-#define MKN_TIMESTAMPS 0
-#endif /* MKN_TIMESTAMPS */
 
 #ifndef MKN_VERSION
 #define MKN_VERSION master
@@ -197,6 +194,9 @@ class Constants {
   static constexpr auto STR_NAME = "name";
   static constexpr auto STR_PARENT = "parent";
   static constexpr auto STR_SRC = "src";
+  static constexpr auto STR_SRC_PATHS = "paths";
+  static constexpr auto STR_SRC_FILES = "files";
+  static constexpr auto STR_SRC_SKIP = "skip";
   static constexpr auto STR_TYPE = "type";
   static constexpr auto STR_VALUE = "value";
   static constexpr auto STR_SUPER = "super";

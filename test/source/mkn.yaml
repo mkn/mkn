@@ -25,3 +25,70 @@ profile:
 - name: fortran
   lang: c
   src: fortran
+
+# src: as a map
+- name: map_paths
+  lang: c
+  src:
+    paths: dir headers
+    skip: dir/asm.S
+
+- name: map_files
+  lang: c
+  src:
+    files: named.S dir/two.c
+
+- name: map_skip_dir
+  lang: c
+  src:
+    paths: dir headers
+    skip: dir
+
+- name: map_skip_regex
+  lang: c
+  src:
+    paths: dir
+    skip: 'dir/.*[.]S$'
+
+- name: map_key
+  lang: c
+  src:
+    path: dir
+
+- name: map_paths_file
+  lang: c
+  src:
+    paths: named.S
+
+- name: map_files_dir
+  lang: c
+  src:
+    files: dir
+
+- name: map_paths_mixed
+  lang: c
+  src:
+    paths: dir named.S
+
+- name: map_files_mixed
+  lang: c
+  src:
+    files: named.S dir
+
+- name: map_skip_unused_path
+  lang: c
+  src:
+    paths: dir
+    skip: headers
+
+- name: map_skip_unused_regex
+  lang: c
+  src:
+    paths: dir
+    skip: nope
+
+- name: map_skip_bad_regex
+  lang: c
+  src:
+    paths: dir
+    skip: '('

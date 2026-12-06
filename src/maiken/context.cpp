@@ -96,8 +96,7 @@ void maiken::ApplicationContext::add(AbstractCompilerInput const& input) {
 // reading actual compile flags.
 void maiken::ApplicationContext::per_compiler_command(CompileHook hook) {
   mkn::kul::hash::set::String objects;
-  std::vector<mkn::kul::File> cacheFiles;
-  auto const src_objs = all_sources_from(app, app.sourceMap(), objects, cacheFiles);
+  auto const src_objs = all_sources_from(app, app.sourceMap(), objects);
   auto const incs = resolve_includes(app);
 
   for (auto const& so : src_objs) {

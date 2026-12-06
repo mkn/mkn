@@ -63,11 +63,9 @@ void maiken::dist::CompileRequest::do_response_for(mkn::ram::http::A1_1Request c
   if (!req.header("session")) KEXCEPTION("BAD CompileRequest");
   auto session_id = (*req.headers().find("session")).second;
 
-  std::vector<mkn::kul::File> cacheFiles;
   {
     mkn::kul::os::PushDir pushd(this->m_directory);
-    sessions[session_id].apps_vector()[0]->compile(this->m_src_obj, sessions[session_id].objects,
-                                                   cacheFiles);
+    sessions[session_id].apps_vector()[0]->compile(this->m_src_obj, sessions[session_id].objects);
   }
 
   YAML::Node root;

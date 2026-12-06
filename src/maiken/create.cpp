@@ -210,7 +210,6 @@ std::string maiken::Application::VERSION() {
   mod << "sparsehash,";
 #endif  // MKN_WITH_GOOGLE_SPARSEHASH
 
-  if (MKN_TIMESTAMPS) mod << "ts,";
   if (mod.str().size()) mod.seekp(-1, mod.cur);
   mod << "]";
   ss << mod.str();
@@ -261,7 +260,6 @@ std::string maiken::Application::BUILD_CONFIG() {
   kv("MKN_REMOTE_EXEC", MKN_REMOTE_EXEC);
   kv("MKN_REMOTE_REPO", MKN_REMOTE_REPO);
   kv("MKN_REMOTE_MOD", MKN_REMOTE_MOD);
-  kv("MKN_TIMESTAMPS", MKN_TIMESTAMPS);
   kv("MKN_REP_NAME_DOT", MKN_REP_NAME_DOT);
   kv("MKN_REP_VERS_DOT", MKN_REP_VERS_DOT);
   kv("MKN_GIT_WITH_RAM_DEFAULT_CO_ACTION", MKN_GIT_WITH_RAM_DEFAULT_CO_ACTION);

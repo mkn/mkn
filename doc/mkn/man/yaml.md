@@ -102,6 +102,15 @@ profile:
         <directory> <file>          # Find/add sources recursively, add file
         <directory>, 1, -DFlags     # Find/add sources recursively, add -DFlags to file compile commands
         <file>, -DFlagsForThisFile  # Add <file> and pass -DFlagsForThisFile to compile command
+  - name: c
+    src:                            # or a map
+      paths: <directory>            # lines as above, each a directory
+      files: <file>                 # lines as above, each a file (or a regex, as test:)
+      skip: <file> <directory> <regex>  # left out: a path (a directory: all under it), else a regex
+                                    #  searched in each source's project relative path, "/"
+                                    #  separated on every OS; one matching no source is an error;
+                                    #  a skipped file needs no compiler; words split as a shell
+                                    #  does ('[.]S$', not '\.S$')
     dep:
       - name: name
         version: version
@@ -134,6 +143,14 @@ profile:
 - If no lang tag is found, language is deduced from first main tag found in file,
   else linker inferred from max(file type)
 - If the project is a dependency, even if a main tag is present, library linking is assumed.
+
+### Arguments
+
+`arg:`, `link:`, a file's arguments in `src:` and the settings' compiler strings are split into
+arguments once, as a shell splits them: quotes group, a backslash escapes the next character.
+The commands run without a shell, each argument as it is, so `-DMSG=\"a b\"` reaches the compiler
+as `-DMSG="a b"` and paths with spaces need nothing. Printed commands (`-R`, `-D`) are quoted to
+paste back into a shell.
 
 ### Mode
 

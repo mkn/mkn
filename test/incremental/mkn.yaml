@@ -1,0 +1,4 @@
+# incremental builds: only objects not up to date are compiled, see test/run.py
+name: incremental
+main: main.cpp
+src: src
