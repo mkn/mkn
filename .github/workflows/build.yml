@@ -11,6 +11,9 @@ on:
 env:
   KLOG: 3
   MKN_WITH_BIN: 0  # dependencies built from source
+  # every dependency version: master's on master (PRs into it), else latest (the defaults, -P "" is
+  #  an error); mkn ... -P "$MKN_VERSIONS", res/ci/build.py adds it
+  MKN_VERSIONS: ${{ format('mkn.kul.version={0},parse.yaml.version={0},mkn.mod.version={0},mkn.ram.version={0},clang.format.version={0},cpp.iwyu.version={0}', github.base_ref == 'master' && 'master' || 'latest') }}
 
 jobs:
   ubuntu:
@@ -28,10 +31,10 @@ jobs:
         mkdir -p ~/.maiken/app/mkn
         cp -r $PWD ~/.maiken/app/mkn/master
         [ "${{ matrix.cc }}" = "clang" ] && export CC=clang CXX=clang++
-        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9
-        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
-        ./mkn build -dtp bin_shared -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
-        ./mkn build -dtKp server -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
+        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+        ./mkn build -dtp bin_shared -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+        ./mkn build -dtKp server -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
         ldd bin/mod/mkn
         ldd bin/bin_shared/mkn
     - run: python3 res/ci/build.py ubuntu_${{ matrix.cc }}
@@ -46,8 +49,8 @@ jobs:
         MKN_GCC_PREFERRED: 1
       run: |
         ldd mkn
-        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9
-        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
+        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
         ldd bin/mod/mkn
     - run: python3 res/ci/build.py manylinux_gcc
 
@@ -63,8 +66,8 @@ jobs:
         MKN_GCC_PREFERRED: 1
       run: |
         ldd mkn
-        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9
-        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
+        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
         ldd bin/mod/mkn
     - run: python3 res/ci/build.py alpine_gcc
 
@@ -78,8 +81,8 @@ jobs:
         MKN_GCC_PREFERRED: 1
       run: |
         ldd mkn
-        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9
-        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9
+        ./mkn build -dtKa "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
+        ./mkn build -dtKp mod -a "-std=c++20 -fPIC" -O 2 -g 0 -W 9 -P "$MKN_VERSIONS"
         ldd bin/mod/mkn
     - run: python3 res/ci/build.py manylinux_arm_gcc
 
@@ -94,8 +97,8 @@ jobs:
     - run: |
         mkdir -p ~/.maiken/app/mkn
         cp -r $PWD ~/.maiken/app/mkn/master
-        ./mkn build -dtKO 2 -W 9 -g 0 -x res/mkn/clang
-        ./mkn build -dtKOp mod -x res/mkn/clang
+        ./mkn build -dtKO 2 -W 9 -g 0 -x res/mkn/clang -P "$MKN_VERSIONS"
+        ./mkn build -dtKOp mod -x res/mkn/clang -P "$MKN_VERSIONS"
     - run: python3 res/ci/build.py macos_clang
 
   windows:
@@ -115,8 +118,8 @@ jobs:
       env:
         MKN_CL_PREFERRED: 1
       run: |
-        mkn build -dtKO 2 -g 0 -a "-std:c++20 -EHsc -DYAML_CPP_STATIC_DEFINE" || exit /b 1
-        mkn build -dtKOp mod -a "-std:c++20 -EHsc -DYAML_CPP_STATIC_DEFINE" || exit /b 1
+        mkn build -dtKO 2 -g 0 -a "-std:c++20 -EHsc -DYAML_CPP_STATIC_DEFINE" -P "%MKN_VERSIONS%" || exit /b 1
+        mkn build -dtKOp mod -a "-std:c++20 -EHsc -DYAML_CPP_STATIC_DEFINE" -P "%MKN_VERSIONS%" || exit /b 1
     - shell: cmd
       run: python res/ci/build.py win_cl
 
@@ -135,8 +138,8 @@ jobs:
     - shell: cmd
       run: |
         clang++ --version
-        mkn build -dtKO 2 -g 0 -x res/mkn/clang_win -a "-DYAML_CPP_STATIC_DEFINE" || exit /b 1
-        mkn build -dtKOp mod -x res/mkn/clang_win -a "-DYAML_CPP_STATIC_DEFINE" || exit /b 1
+        mkn build -dtKO 2 -g 0 -x res/mkn/clang_win -a "-DYAML_CPP_STATIC_DEFINE" -P "%MKN_VERSIONS%" || exit /b 1
+        mkn build -dtKOp mod -x res/mkn/clang_win -a "-DYAML_CPP_STATIC_DEFINE" -P "%MKN_VERSIONS%" || exit /b 1
     - shell: cmd
       run: python res/ci/build.py win_clang
 
