@@ -8,10 +8,10 @@ property:
   DATE: 06_DEC_2026
   # dependency versions, only here: latest (master and latest the same), pinned to release tags by
   #  release.yml; CI on master builds master's: -P "$MKN_VERSIONS" (.github/workflows)
-  mkn.kul.version: latest
-  parse.yaml.version: latest
-  mkn.mod.version: latest
-  mkn.ram.version: latest
+  mkn.kul.version: 0.3.0
+  parse.yaml.version: 0.8.1
+  mkn.mod.version: 0.2.0
+  mkn.ram.version: 0.2.0
   self.deps: mkn.kul#${mkn.kul.version}
   clang.format.version: latest
   cpp.iwyu.version: latest
