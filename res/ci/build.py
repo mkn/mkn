@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Module-loader test driver, keyed by a "build_job_id" (ubuntu_gcc,
-ubuntu_clang, manylinux_gcc, manylinux_arm_gcc, macos_clang, win_cl,
+ubuntu_clang, manylinux_gcc, manylinux_arm_gcc, alpine_gcc, macos_clang, win_cl,
 win_clang).
 
 .github/workflows/build.yml already built the mkn binaries this script uses,
@@ -386,7 +386,7 @@ def default_settings(mkn_bin, vcvars=False):
 
 
 def nix_test(std_args, env, full):
-    """ubuntu_gcc / ubuntu_clang / manylinux_gcc."""
+    """ubuntu_gcc / ubuntu_clang / manylinux_gcc / alpine_gcc."""
     a = f'-a "{std_args}"'
     run(BOOTSTRAP, f"build {a} -dtO 2 -g 0 -W 9", cwd=DEP_DIR, env=env)
     run(BOOTSTRAP, f"build -dtp test_mod {a} -O 2 -g 0 -W 9", env=env)
@@ -463,6 +463,8 @@ JOBS = {
     "manylinux_gcc": lambda: nix_test(
         "-std=c++20 -fPIC", {"MKN_GCC_PREFERRED": "1"}, full=False),
     "manylinux_arm_gcc": lambda: nix_test(
+        "-std=c++20 -fPIC", {"MKN_GCC_PREFERRED": "1"}, full=False),
+    "alpine_gcc": lambda: nix_test(
         "-std=c++20 -fPIC", {"MKN_GCC_PREFERRED": "1"}, full=False),
     "macos_clang": job_macos_clang,
     "win_cl": job_win_cl,
