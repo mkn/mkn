@@ -1,5 +1,0 @@
-name: sub_dir_b
-
-profile:
-- name: test
-  test: (test_\w+).cpp
