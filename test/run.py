@@ -307,6 +307,16 @@ CASES = [
           ("here", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], []),
           ("dot", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], []),
           ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"])]],
+    # sub: without a url, a directory of tests: its mkn.yaml's profile (named, else the same name)
+    #  and its own sub: directories, built by the profile
+    *[dict(name=f"sub: directory {p}", cwd=os.path.join(TEST, "sub_dir"),
+           args=["build", "-R", "-p", p], ok=ok, has=has, lacks=lacks)
+      for p, ok, has, lacks in [
+          ("test", True, ["test_root.cpp", "test_a.cpp", "test_b.cpp"], ["test_other.cpp"]),
+          ("named", True, ["test_other.cpp"], ["test_a.cpp", "test_b.cpp"]),
+          ("missing", False, ["no mkn.yaml in directory nope"], []),
+          ("twice", False, ["directory reached twice a/b"], []),
+          ("no_profile", False, ["no profile nope"], [])]],
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),

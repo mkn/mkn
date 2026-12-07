@@ -61,10 +61,57 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace maiken {
+namespace {
+// a sub: line without (url) is a directory of the project: its tests, not a checkout
+bool sub_is_dir(std::string const& line) { return line.find('(') == std::string::npos; }
+
+// the test: entries of profile (and of its parents, the first found) in dir/mkn.yaml, as paths from
+//  the project's directory, then those of its own sub: directories; each directory once
+void sub_dir_tests(Application const& app, std::string dir, std::string profile,
+                   mkn::kul::hash::map::S2S& tests, std::unordered_set<std::string>& seen) {
+  auto const& STR_NAME = Constants::STR_NAME;
+  if (dir.size() > 1 && dir.substr(0, 2) == "./") dir = dir.substr(2);
+  while (dir.size() > 1 && dir.back() == '/') dir.pop_back();
+  mkn::kul::Dir const d{dir};
+  mkn::kul::File const yaml{"mkn.yaml", d};
+  if (!d || !yaml) KEXIT(1, "sub: no mkn.yaml in directory ", dir);
+  if (!seen.insert(d.real()).second) KEXIT(1, "sub: directory reached twice ", dir);
+  auto const root = YAML::LoadFile(yaml.real());
+  auto const join = [&](std::string file) {
+    if (file.size() > 1 && file.substr(0, 2) == "./") file = file.substr(2);
+    return dir + "/" + file;
+  };
+  bool tested = false;
+  for (std::string p = profile; !p.empty();) {
+    YAML::Node node;
+    bool found = false;
+    for (auto const& n : root[Constants::STR_PROFILE])
+      if (n[STR_NAME] && n[STR_NAME].Scalar() == p) node.reset(n), found = true;
+    if (!found) KEXIT(1, "sub: no profile ", p, " in ", yaml.real());
+    if (!tested && node[Constants::STR_TEST]) {
+      tested = true;
+      for (auto const& pair : Project::populate_tests(node[Constants::STR_TEST]))
+        tests.insert(join(Properties::RESOLVE(app, pair.first)), "");
+    }
+    if (node[Constants::STR_SUB])
+      for (auto const& l : mkn::kul::String::LINES(node[Constants::STR_SUB].Scalar()))
+        for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, l)))
+          if (sub_is_dir(line)) {
+            auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
+            sub_dir_tests(app, join(pInfo.name), pInfo.profiles.size() ? pInfo.profiles : profile,
+                          tests, seen);
+          }
+    p = node[Constants::STR_PARENT] ? Properties::RESOLVE(app, node[Constants::STR_PARENT].Scalar())
+                                    : "";
+  }
+}
+}  // namespace
+
 void sub_initializer(Application const& app, std::vector<YAML::Node> const& nodes) {
   auto const& STR_NAME = Constants::STR_NAME;
   auto const& STR_PARENT = Constants::STR_PARENT;
@@ -75,6 +122,7 @@ void sub_initializer(Application const& app, std::vector<YAML::Node> const& node
       auto const lines = mkn::kul::String::LINES(n[STR_SUB].Scalar());
       for (auto const& input_line : lines) {
         for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, input_line))) {
+          if (sub_is_dir(line)) continue;  // a directory of tests: Application::setup
           auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
           mkn::kul::Dir const local{pInfo.local};
           if (!local)
@@ -292,6 +340,8 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   profile = p.size() ? p : project().root()[STR_NAME].Scalar();
   bool nm = 1;
   c = 1;
+  mkn::kul::hash::map::S2S sub_tests;  // sub: directories' tests, after the profile's own
+  std::unordered_set<std::string> sub_seen;
 
   while (c) {
     c = 0;
@@ -304,12 +354,22 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
       if (out.empty() && n[STR_OUT]) out = Properties::RESOLVE(*this, n[STR_OUT].Scalar());
       if (!main_ && n[STR_MAIN]) addMainLine(n[STR_MAIN].Scalar());
       if (tests.empty() && n[STR_TEST]) tests = Project::populate_tests(n[STR_TEST]);
+      if (ro && n[STR_SUB])  // directories of tests, built with this profile
+        for (auto const& l : mkn::kul::String::LINES(n[STR_SUB].Scalar()))
+          for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(*this, l)))
+            if (sub_is_dir(line)) {
+              auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
+              sub_dir_tests(*this, pInfo.name, pInfo.profiles.size() ? pInfo.profiles : p,
+                            sub_tests, sub_seen);
+            }
       if (lang.empty() && n[STR_LANG]) lang = n[STR_LANG].Scalar();
       profile = n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : "";
       c = !profile.empty();
       break;
     }
   }
+
+  for (auto const& pair : sub_tests) tests.insert(pair.first, pair.first);
 
   if (!main_ && lang.empty()) resolveLang();
   if (par) {

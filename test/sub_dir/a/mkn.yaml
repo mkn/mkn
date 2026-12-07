@@ -1,0 +1,9 @@
+name: sub_dir_a
+
+profile:
+- name: test
+  test: test_a.cpp
+  sub: b
+
+- name: other
+  test: test_other.cpp
