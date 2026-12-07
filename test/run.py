@@ -300,13 +300,14 @@ CASES = [
     dict(name="property -G unknown", cwd=os.path.join(TEST, "property"), args=["-G", "mkn.nope"],
          ok=True, has=[], lacks=[], stdout=""),
     # test: patterns, searched recursively from their directory: the file alone (the project's own
-    #  directory), from ./, or under a directory
+    #  directory), from ./, or under a directory; a file's own name matched, never a directory's
     *[dict(name=f"test: pattern {p}", cwd=os.path.join(TEST, "test_regex"),
            args=["build", "-R", "-p", p], ok=True, has=has, lacks=lacks)
       for p, has, lacks in [
-          ("here", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], []),
-          ("dot", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], []),
-          ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"])]],
+          ("here", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], ["unrelated.cpp"]),
+          ("dot", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], ["unrelated.cpp"]),
+          ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"]),
+          ("pick", ["test_one.cpp", "test_two.cpp"], ["test_helper_one.cpp", "unrelated.cpp"])]],
     # sub: without a url, a directory of tests: its mkn.yaml's profile (named, else the same name)
     #  and its own sub: directories, built by the profile
     *[dict(name=f"sub: directory {p}", cwd=os.path.join(TEST, "sub_dir"),

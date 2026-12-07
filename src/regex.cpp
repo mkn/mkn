@@ -59,25 +59,19 @@ std::vector<std::string> maiken::Regexer::RESOLVE(std::string str) KTHROW(mkn::k
     d = d.join(bits[i]);
   }
 
-  str = bits[i];
-  std::string const prefix = str.substr(0, str.find("("));
-  str = str.substr(prefix.size(), str.size() - prefix.size());
+  std::regex re;
+  try {
+    re = std::regex(bits[i]);  // the whole part, prefix included
+  } catch (std::regex_error& e) {
+    KEXIT(1, "Regex Failure:\n", e.what());
+  }
 
-  auto regexer = [&](auto const& items) {
-    for (auto const& item : items) {
-      try {
-        std::string const real = item.real();
-        if (prefix.size() && real.find(prefix) == std::string::npos) continue;
-        std::regex re(str);
-        std::smatch match;
-        if (std::regex_search(real, match, re) && match.size() > 1) RESOLVE_REC(real, v);
-      } catch (std::regex_error& e) {
-        KEXIT(1, "Regex Failure:\n", e.what());
-      }
-    }
-  };
-
-  regexer(d.files(/*recursive=*/true));
+  // a file's own name, not its path: a directory's name is no file's
+  for (auto const& item : d.files(/*recursive=*/true)) {
+    std::string const name = item.name();
+    std::smatch match;
+    if (std::regex_search(name, match, re) && match.size() > 1) RESOLVE_REC(item.real(), v);
+  }
 
   return v;
 }
