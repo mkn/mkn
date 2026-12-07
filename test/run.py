@@ -319,10 +319,12 @@ CASES = [
           ("missing", False, ["no mkn.yaml in directory nope"], []),
           ("twice", False, ["directory reached twice a/b"], []),
           ("no_profile", False, ["no profile nope"], []),
-          ("cycle", False, ["sub: profile cycle at loop"], [])]],
+          ("cycle", False, ["sub: profile cycle at loop"], []),
+          ("at", True, ["test_top.cpp"], ["test_a.cpp", "test_b.cpp"])]],
     # from the top level (no -p): the directory's top level
     dict(name="sub: directory from the top level", cwd=os.path.join(TEST, "sub_dir_top"),
-         args=["build", "-R"], ok=True, has=["test_top.cpp"], lacks=["test_a.cpp", "test_b.cpp"]),
+         args=["build", "-R"], ok=True, has=["test_top.cpp", "test_up.cpp"],
+         lacks=["test_a.cpp", "test_b.cpp"]),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),

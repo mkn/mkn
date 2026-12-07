@@ -1,4 +1,5 @@
-# sub: a directory from the top level: its top level's tests, see test/run.py
+# sub: directories from the top level: their top levels' tests (up's through its parent), see
+#  test/run.py
 name: sub_dir_top
 mode: none
-sub: ../sub_dir/a
+sub: ../sub_dir/a up

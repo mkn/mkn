@@ -1,0 +1,7 @@
+# the top level's parent gives its tests
+name: sub_dir_up
+parent: checks
+
+profile:
+- name: checks
+  test: test_up.cpp

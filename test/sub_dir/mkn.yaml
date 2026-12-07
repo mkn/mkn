@@ -26,3 +26,7 @@ profile:
 - name: cycle
   mode: none
   sub: a[loop]
+
+- name: at # a's top level
+  mode: none
+  sub: a[@]
