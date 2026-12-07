@@ -299,6 +299,14 @@ CASES = [
          ok=False, has=["'mkn.user.home' in", "cannot be set"], lacks=[]),
     dict(name="property -G unknown", cwd=os.path.join(TEST, "property"), args=["-G", "mkn.nope"],
          ok=True, has=[], lacks=[], stdout=""),
+    # test: patterns, searched recursively from their directory: the file alone (the project's own
+    #  directory), from ./, or under a directory
+    *[dict(name=f"test: pattern {p}", cwd=os.path.join(TEST, "test_regex"),
+           args=["build", "-R", "-p", p], ok=True, has=has, lacks=lacks)
+      for p, has, lacks in [
+          ("here", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], []),
+          ("dot", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], []),
+          ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"])]],
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),

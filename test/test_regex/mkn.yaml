@@ -1,0 +1,15 @@
+# test: entries as patterns, see test/run.py
+name: test_regex
+
+profile:
+- name: here # the project's own directory, the file named alone
+  mode: none
+  test: (test_\w+).cpp
+
+- name: dot # the same, from ./
+  mode: none
+  test: ./(test_\w+).cpp
+
+- name: dir # a directory, then the file
+  mode: none
+  test: dir/(test_\w+).cpp
