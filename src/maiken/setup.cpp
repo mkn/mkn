@@ -104,10 +104,12 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   resolveTargets();
   resolveInstall();
   applyConditionals();
+  inheritFanParent();
   resolveTests();
 }
 
-// scm: (else the project's name) and super:, after -u / -U updated the project
+// scm: (else the project's name), super: and a parent: in another file (fan:), after -u / -U
+//  updated the project
 void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
   if (scr.empty() && project().schema().scm)
     scr = Properties::RESOLVE(*this, *project().schema().scm);
@@ -116,6 +118,7 @@ void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
     Projects::INSTANCE().reload(proj);
   }
   setSuper();
+  setFanParent();
   if (scr.empty()) scr = project().schema().name;
 }
 
@@ -258,6 +261,10 @@ void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
     if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
+  if (nm && fan && fan->ms) {  // a mode the parent in another file states, as its own
+    this->mode(fan->m);
+    nm = 0;
+  }
   if (!main_ && lang.empty()) resolveLang();
   if (par) {
     if (main_ && lang.empty()) lang = main_->in.substr(main_->in.rfind(".") + 1);

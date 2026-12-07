@@ -1,0 +1,7 @@
+# a grandchild: core's settings, so test's too
+name: fan_numerics
+
+profile:
+- name: numerics
+  parent: ..[core]
+  test: test_bc.cpp

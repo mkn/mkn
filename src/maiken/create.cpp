@@ -386,6 +386,12 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
   if (AppVars::INSTANCE().nodes()) cmdline::ping_nodes(args, *apps[0]);
 #endif
+  // fan: the directories the roots list, built after them with the same commands
+  for (auto* child : Application::FAN_CHILDREN(apps)) {
+    child->ig = 0;
+    child->buildDepVec(AppVars::INSTANCE().dependencyString());
+    apps.emplace_back(child);
+  }
   return apps;
 }
 

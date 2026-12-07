@@ -145,8 +145,7 @@ void maiken::Application::preSetupValidation() KTHROW(maiken::Exception) {
     if (std::find(profiles.begin(), profiles.end(), p) != profiles.end())
       KEXIT(1, "Duplicate profile name found");
     profiles.push_back(p);
-    if (profile.parent) {
-      std::string const resolved(Properties::RESOLVE(*this, *profile.parent));
+    if (auto const resolved = inFileParent(profile.parent); !resolved.empty()) {
       if (resolved == p) KEXIT(1, "Profile may not be its own parent");
       auto const parent = std::find_if(file.profile.begin(), file.profile.end(),
                                        [&](auto const& p1) { return p1.name == resolved; });
@@ -157,8 +156,8 @@ void maiken::Application::preSetupValidation() KTHROW(maiken::Exception) {
     }
     Validator::PRE_BUILD(*this, profile);
   }
-  if (file.parent && std::find(profiles.begin(), profiles.end(),
-                               Properties::RESOLVE(*this, *file.parent)) == profiles.end())
+  if (auto const parent = inFileParent(file.parent);
+      !parent.empty() && std::find(profiles.begin(), profiles.end(), parent) == profiles.end())
     KEXIT(1, "Parent for default profile does not exist: \n" + project().dir().path());
   Validator::SELF_CHECK(*this, file, profiles);
   for (auto const& profile : file.profile) Validator::SELF_CHECK(*this, profile, profiles);

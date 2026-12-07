@@ -127,6 +127,8 @@ profile:
   - name: test
     self: ${OS} ${aaa}              # dependencies on current project profiles, cycles detected
     sub: project                    # subprojects, follows "with" rules (see dependencies.md) for resolution, requires URL
+    fan: <directory> <directory>    # test directories, each a project whose profiles link this one back
+                                    # with parent: <dir>[test], see "Test directories" below
     main: test.cpp
     test: <file/regex> ${aaa}       # each match is built into its own binary under ./bin/<profile>/test
                                     # by "build" ("link"), run by the "test" command, space or line separated
@@ -243,6 +245,42 @@ Adding a profile as a dependency can do a number of things:
 Using the "parent" tag, one profile may derive a number of values from the selected profile.
 Generally all values are inherited, however even if this is the case, some values such as
 the "main" tag or others with only a single value are overridden in the case they exist in the active profile.
+
+### Test directories
+
+A profile's tests can live in directories of their own, each a project with its own `mkn.yaml`.
+The profile lists them with `fan:`, and a profile in the directory links it back as its parent,
+written `<directory>[<profile>]` (`[@]` the file's top level):
+
+```yaml
+# mkn.yaml
+profile:
+- name: test
+  self: lib
+  test: test_main.cpp
+  fan: tst/core
+
+# tst/core/mkn.yaml
+name: core
+profile:
+- name: core
+  parent: ../..[test]
+  test: (test_\w+).cpp
+  fan: numerics           # its own directories, linked to core
+```
+
+`mkn build test -p test` builds the root's tests, then those of each listed directory's profiles
+linked to `test`, then theirs. A linked profile takes its parent's settings as they resolve in the
+parent's own file: dependencies, includes, arguments, libraries and library paths, environment,
+modules and mode, so its tests build against what the parent's do. It does not take the parent's
+files: its sources, `main:` and `test:` are its own. Its output goes under the root project's
+`bin/@/<directory>/<profile>/`, never into the source tree.
+
+`mkn -C tst/core build test -p core` builds that directory alone, with the same settings and output
+directory. Both ends are checked: a `parent:` whose directory does not list it, a listed directory
+with no profile linked to any of the listing file's profiles, or a cycle, is an error. A listed
+directory with no profile linked to the one being built adds nothing (a directory can hold a profile
+for `test` and another for `test_gpu`).
 
 ## SCM
 

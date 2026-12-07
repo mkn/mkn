@@ -48,7 +48,7 @@ mkn::kul::Generator<YAML::Node> maiken::Application::profileNodes() const {
   if (root[STR_PROFILE])
     for (auto const& n : root[STR_PROFILE]) nodes.push_back(n);
   auto const parent = [this](YAML::Node const& n) {
-    return n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : std::string{};
+    return inFileParent(n[STR_PARENT] ? schema::text{n[STR_PARENT].Scalar()} : schema::text{});
   };
   for (auto const& n :
        mkn::kul::yaml::chain(nodes, p.empty() ? root[STR_NAME].Scalar() : p, STR_NAME, parent))
@@ -74,6 +74,6 @@ mkn::kul::Generator<maiken::schema::Keys const*> maiken::Application::profileKey
         std::find_if(keys.begin(), keys.end(), [&](auto const& k) { return *k.first == name; });
     if (it == keys.end()) co_return;
     co_yield it->second;
-    name = it->second->parent ? Properties::RESOLVE(*this, *it->second->parent) : std::string{};
+    name = inFileParent(it->second->parent);
   }
 }

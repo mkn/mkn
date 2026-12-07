@@ -1,0 +1,23 @@
+# fan: test directories as projects of their own, see test/run.py
+name: fan
+
+profile:
+- name: lib
+  inc: inc
+  src: src/lib.cpp
+  mode: static
+  pub_arg: -DFAN_LIB_PUB
+
+- name: test # the root's tests, then tst's profiles linked to this one
+  self: lib
+  arg: -DFAN_ROOT
+  test: test_root.cpp
+  fan: tst
+
+- name: test_gpu # another set of tst's profiles
+  self: lib
+  arg: -DFAN_GPU
+  fan: tst
+
+- name: stale # stale/ has no profile linked to this file
+  fan: stale

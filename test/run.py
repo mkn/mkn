@@ -320,6 +320,26 @@ CASES = [
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),
+    # fan: directories listed by a profile, each a project whose profile links it back (parent:
+    #  dir[profile]): its parent's settings (the library's headers, public args and archive), its
+    #  own tests, built after the parent's into its bin/@/<path>/<profile>/, from the root or -C
+    *[dict(name=f"fan: {' '.join(args)}", cwd=os.path.join(TEST, "fan"), args=["build", "-R", *args],
+           ok=ok, has=has, lacks=lacks, slashes=True)
+      for args, ok, has, lacks in [
+          (["-p", "test"], True,
+           ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE",
+            "-DFAN_LIB_PUB", "fan/inc", "-lfan", "fan/bin/@/tst/core/",
+            "fan/bin/@/tst/numerics/numerics/"],
+           ["test_gpu.cpp", "-DFAN_GPU"]),
+          (["-C", "tst/numerics", "-p", "numerics"], True,
+           ["test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE", "-DFAN_LIB_PUB", "fan/inc", "-lfan",
+            "fan/bin/@/tst/numerics/numerics/"],
+           ["test_root.cpp", "test_core.cpp"]),
+          (["-p", "test_gpu"], True, ["test_gpu.cpp", "-DFAN_GPU", "fan/bin/@/tst/gpu/"],
+           ["test_core.cpp", "-DFAN_ROOT"]),
+          (["-C", "unlisted", "-p", "unlisted"], False, ["has no fan: entry for"], []),
+          (["-p", "stale"], False, ["has no profile with parent: linking"], []),
+          (["-C", "cycle/a", "-p", "x"], False, ["parent: cycle at"], [])]],
 ]
 
 

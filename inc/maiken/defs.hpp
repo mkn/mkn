@@ -151,6 +151,7 @@ class Constants {
   static constexpr auto STR_SCM = "scm";
   static constexpr auto STR_SELF = "self";
   static constexpr auto STR_SUB = "sub";
+  static constexpr auto STR_FAN = "fan";
   static constexpr auto STR_PROFILE = "profile";
   static constexpr auto STR_PROFILES = "profiles";
 
