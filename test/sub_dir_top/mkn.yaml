@@ -1,0 +1,4 @@
+# sub: a directory from the top level: its top level's tests, see test/run.py
+name: sub_dir_top
+mode: none
+sub: ../sub_dir/a

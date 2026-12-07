@@ -66,11 +66,11 @@ std::vector<std::string> maiken::Regexer::RESOLVE(std::string str) KTHROW(mkn::k
     KEXIT(1, "Regex Failure:\n", e.what());
   }
 
-  // a file's own name, not its path: a directory's name is no file's
+  // a file's whole name, not its path: a directory's name is no file's
   for (auto const& item : d.files(/*recursive=*/true)) {
     std::string const name = item.name();
     std::smatch match;
-    if (std::regex_search(name, match, re) && match.size() > 1) RESOLVE_REC(item.real(), v);
+    if (std::regex_match(name, match, re) && match.size() > 1) RESOLVE_REC(item.real(), v);
   }
 
   return v;

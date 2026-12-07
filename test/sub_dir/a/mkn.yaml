@@ -1,4 +1,5 @@
 name: sub_dir_a
+test: test_top.cpp # the top level's, a sub: from a top level (sub_dir_top)
 
 profile:
 - name: test
@@ -7,3 +8,9 @@ profile:
 
 - name: other
   test: test_other.cpp
+
+- name: loop # parent of loop_back, its parent: a cycle
+  parent: loop_back
+
+- name: loop_back
+  parent: loop

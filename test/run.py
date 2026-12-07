@@ -300,14 +300,15 @@ CASES = [
     dict(name="property -G unknown", cwd=os.path.join(TEST, "property"), args=["-G", "mkn.nope"],
          ok=True, has=[], lacks=[], stdout=""),
     # test: patterns, searched recursively from their directory: the file alone (the project's own
-    #  directory), from ./, or under a directory; a file's own name matched, never a directory's
+    #  directory), from ./, or under a directory; a file's whole name matched, never a directory's
     *[dict(name=f"test: pattern {p}", cwd=os.path.join(TEST, "test_regex"),
            args=["build", "-R", "-p", p], ok=True, has=has, lacks=lacks)
       for p, has, lacks in [
           ("here", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], ["unrelated.cpp"]),
           ("dot", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], ["unrelated.cpp"]),
           ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"]),
-          ("pick", ["test_one.cpp", "test_two.cpp"], ["test_helper_one.cpp", "unrelated.cpp"])]],
+          ("pick", ["test_one.cpp", "test_two.cpp"],
+           ["test_helper_one.cpp", "unrelated.cpp", "archived_test_one.cpp"])]],
     # sub: without a url, a directory of tests: its mkn.yaml's profile (named, else the same name)
     #  and its own sub: directories, built by the profile
     *[dict(name=f"sub: directory {p}", cwd=os.path.join(TEST, "sub_dir"),
@@ -317,7 +318,11 @@ CASES = [
           ("named", True, ["test_other.cpp"], ["test_a.cpp", "test_b.cpp"]),
           ("missing", False, ["no mkn.yaml in directory nope"], []),
           ("twice", False, ["directory reached twice a/b"], []),
-          ("no_profile", False, ["no profile nope"], [])]],
+          ("no_profile", False, ["no profile nope"], []),
+          ("cycle", False, ["sub: profile cycle at loop"], [])]],
+    # from the top level (no -p): the directory's top level
+    dict(name="sub: directory from the top level", cwd=os.path.join(TEST, "sub_dir_top"),
+         args=["build", "-R"], ok=True, has=["test_top.cpp"], lacks=["test_a.cpp", "test_b.cpp"]),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),

@@ -128,8 +128,8 @@ profile:
     self: ${OS} ${aaa}              # dependencies on current project profiles, cycles detected
     sub: project                    # subprojects, follows "with" rules (see dependencies.md) for resolution, requires URL
          dir[profile]               #  without a URL: a directory of tests, its mkn.yaml's profile (default: this
-                                    #  one's name) gives its test: files (from that directory) and its own sub:
-                                    #  directories, built and run by this profile
+                                    #  one's name; from the top level, its top level) gives its test: files (from
+                                    #  that directory) and its own sub: directories, built and run by this profile
     main: test.cpp
     test: <file/regex> ${aaa}       # each match is built into its own binary under ./bin/<profile>/test
                                     # by "build" ("link"), run by the "test" command, space or line separated

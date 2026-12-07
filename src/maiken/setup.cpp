@@ -70,8 +70,9 @@ namespace {
 // a sub: line without (url) is a directory of the project: its tests, not a checkout
 bool sub_is_dir(std::string const& line) { return line.find('(') == std::string::npos; }
 
-// the test: entries of profile (and of its parents, the first found) in dir/mkn.yaml, as paths from
-//  the project's directory, then those of its own sub: directories; each directory once
+// the test: entries of profile (and of its parents, the first found; empty: the top level) in
+//  dir/mkn.yaml, as paths from the project's directory, then those of its own sub: directories;
+//  each directory once
 void sub_dir_tests(Application const& app, std::string dir, std::string profile,
                    mkn::kul::hash::map::S2S& tests, std::unordered_set<std::string>& seen) {
   auto const& STR_NAME = Constants::STR_NAME;
@@ -87,12 +88,18 @@ void sub_dir_tests(Application const& app, std::string dir, std::string profile,
     return dir + "/" + file;
   };
   bool tested = false;
-  for (std::string p = profile; !p.empty();) {
+  std::unordered_set<std::string> chain;  // the profiles followed: a parent cycle never ends
+  for (std::string p = profile;;) {
     YAML::Node node;
-    bool found = false;
-    for (auto const& n : root[Constants::STR_PROFILE])
-      if (n[STR_NAME] && n[STR_NAME].Scalar() == p) node.reset(n), found = true;
-    if (!found) KEXIT(1, "sub: no profile ", p, " in ", yaml.real());
+    if (p.empty())
+      node.reset(root);  // the top level: no parent
+    else {
+      if (!chain.insert(p).second) KEXIT(1, "sub: profile cycle at ", p, " in ", yaml.real());
+      bool found = false;
+      for (auto const& n : root[Constants::STR_PROFILE])
+        if (n[STR_NAME] && n[STR_NAME].Scalar() == p) node.reset(n), found = true;
+      if (!found) KEXIT(1, "sub: no profile ", p, " in ", yaml.real());
+    }
     if (!tested && node[Constants::STR_TEST]) {
       tested = true;
       for (auto const& pair : Project::populate_tests(node[Constants::STR_TEST]))
@@ -103,11 +110,12 @@ void sub_dir_tests(Application const& app, std::string dir, std::string profile,
         for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, l)))
           if (sub_is_dir(line)) {
             auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
-            sub_dir_tests(app, join(pInfo.name), pInfo.profiles.size() ? pInfo.profiles : profile,
-                          tests, seen);
+            // the default: the profile of the same name as this one, the top level's from it
+            sub_dir_tests(app, join(pInfo.name), pInfo.profiles.size() ? pInfo.profiles : p, tests,
+                          seen);
           }
-    p = node[Constants::STR_PARENT] ? Properties::RESOLVE(app, node[Constants::STR_PARENT].Scalar())
-                                    : "";
+    if (p.empty() || !node[Constants::STR_PARENT]) break;
+    p = Properties::RESOLVE(app, node[Constants::STR_PARENT].Scalar());
   }
 }
 }  // namespace
@@ -358,8 +366,11 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
         for (auto const& l : mkn::kul::String::LINES(n[STR_SUB].Scalar()))
           for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(*this, l)))
             if (sub_is_dir(line)) {
+              // the default: the profile of the same name as the one holding the line, the top
+              //  level's from the top level
               auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
-              sub_dir_tests(*this, pInfo.name, pInfo.profiles.size() ? pInfo.profiles : p,
+              auto const holder = n.is(project().root()) ? "" : n[STR_NAME].Scalar();
+              sub_dir_tests(*this, pInfo.name, pInfo.profiles.size() ? pInfo.profiles : holder,
                             sub_tests, sub_seen);
             }
       if (lang.empty() && n[STR_LANG]) lang = n[STR_LANG].Scalar();
