@@ -87,8 +87,8 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   if (su) return;
   su = 1;
 
-  if (scr.empty() && project().root()[STR_SCM])
-    scr = Properties::RESOLVE(*this, project().root()[STR_SCM].Scalar());
+  if (scr.empty() && project().schema().scm)
+    scr = Properties::RESOLVE(*this, *project().schema().scm);
   if (AppVars::INSTANCE().update() || AppVars::INSTANCE().fupdate()) {
     scmUpdate(AppVars::INSTANCE().fupdate());
     Projects::INSTANCE().reload(proj);

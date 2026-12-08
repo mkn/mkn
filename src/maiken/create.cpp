@@ -367,8 +367,8 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
         continue;
       }
       bool wildcard = profile.rfind("*") == profile.size() - 1;
-      for (auto const& n : project.root()[STR_PROFILE]) {
-        std::string yProfile = n[STR_NAME].Scalar();
+      for (auto const& n : project.schema().profile) {
+        std::string const& yProfile = n.name;
         if (wildcard && yProfile.find(profile.substr(0, profile.rfind("*"))) == 0) {
           profiles.emplace_back(yProfile);
           f = 1;
@@ -538,10 +538,11 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
   if (AppVars::INSTANCE().dryRun()) AppVars::INSTANCE().threads(1);  // pointless
   if (args.has(STR_JARG)) {
     try {
-      YAML::Node node = YAML::Load(args.get(STR_JARG));
-      for (YAML::const_iterator it = node.begin(); it != node.end(); ++it)
-        for (auto const& s : mkn::kul::String::SPLIT(it->first.Scalar(), ':'))
-          AppVars::INSTANCE().jargs(s, it->second.Scalar());
+      auto const types = mkn::kul::dao::read<mkn::kul::dao::entries<std::string>>(
+          YAML::Load(args.get(STR_JARG)), "-j");
+      for (auto const& [keys, value] : types)
+        for (auto const& s : mkn::kul::String::SPLIT(keys, ':'))
+          AppVars::INSTANCE().jargs(s, value);
     } catch (std::exception const& e) {
       KEXIT(1, "JSON args failed to parse");
     }

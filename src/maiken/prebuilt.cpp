@@ -348,8 +348,8 @@ void maiken::Application::buildDirectory(std::filesystem::path const& dir) {
 // named in settings bin:, or mkn.with.bin for every dependency
 bool maiken::Application::wantsPrebuilt() const {
   auto const with = AppVars::INSTANCE().properkeys().at("mkn.with.bin");
-  return Settings::INSTANCE().binaries().count(project().schema().name) > 0 ||
-         with == "1" || with == "true";
+  return Settings::INSTANCE().binaries().count(project().schema().name) > 0 || with == "1" ||
+         with == "true";
 }
 
 // a dependency named in settings bin: uses that release, asking (or -q building) when it can't be
@@ -468,7 +468,7 @@ void maiken::Application::manifest() KTHROW(mkn::kul::Exception) {
   }
   std::ofstream o(mf);
   o << "format: 1\nname: " << name << "\n";
-  if (auto const v = project().root()[STR_VERSION]) o << "version: " << v.Scalar() << "\n";
+  if (auto const& v = project().schema().version) o << "version: " << *v << "\n";
   if (!commit.empty()) o << "commit: " << commit << "\n";
   o << "bins:\n";
   for (auto const& [k, b] : bins) {

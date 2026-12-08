@@ -117,16 +117,16 @@ mkn::kul::hash::set::String maiken::Application::inactiveMains() const {
   }
   std::string f;
   try {
-    if (project().root()[STR_MAIN]) {
-      f = mkn::kul::Dir::REAL(project().root()[STR_MAIN].Scalar());
+    if (project().schema().main) {
+      f = mkn::kul::Dir::REAL(*project().schema().main);
       if (p.compare(f) != 0) iMs.insert(f);
     }
   } catch (mkn::kul::Exception const& e) {
   }
-  for (YAML::Node const& c : project().root()[STR_PROFILE]) {
+  for (auto const& c : project().schema().profile) {
     try {
-      if (c[STR_MAIN]) {
-        f = mkn::kul::Dir::REAL(c[STR_MAIN].Scalar());
+      if (c.main) {
+        f = mkn::kul::Dir::REAL(*c.main);
         if (p.compare(f) != 0) iMs.insert(f);
       }
     } catch (mkn::kul::Exception const& e) {
@@ -226,10 +226,10 @@ void maiken::Application::addIncludeLine(std::string const& o) KTHROW(mkn::kul::
 
 void maiken::Application::setSuper() {
   if (sup) return;
-  if (project().root()[STR_SUPER]) {
+  if (project().schema().super) {
     mkn::kul::os::PushDir pushd(project().dir().real());
 
-    auto const super_string = project().root()[STR_SUPER].Scalar();
+    auto const super_string = *project().schema().super;
     auto const gOrC = [&](auto const& in) {
       try {
         return &Applications::INSTANCE()
