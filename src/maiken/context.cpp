@@ -49,8 +49,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-maiken::CompileDAO maiken::CompilationUnit::dao() const {
-  return CompileDAO{app.context(), compiler, in, out, args, mode, dryRun};
+maiken::CompileDAO<> maiken::CompilationUnit::dao() const {
+  return {app.context().state().compileEnv, compiler, in, out, args, mode, dryRun};
 }
 
 maiken::ContextState maiken::ApplicationContext::state() const {

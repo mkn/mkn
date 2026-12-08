@@ -149,8 +149,9 @@ class Executioner : public Constants {
       if (!linkFlags.empty()) linker += " " + linkFlags;
 
       auto const libs = link_libraries(app, comp);
-      LinkDAO dao{app.context(),      linker, linkEnd, bin, starDirs, obV, libs,
-                  app.libraryPaths(), app.m,  dryRun};
+      auto const env = app.context().state().compileEnv;
+      LinkDAO_crt const dao{env,   linker, linkEnd, bin, starDirs, obV, libs, app.libraryPaths(),
+                            app.m, dryRun};
 
       return comp->buildExecutable(dao);
     } catch (CompilerNotFoundException const& e) {
@@ -305,8 +306,9 @@ CompilerProcessCapture Application::buildLibrary(mkn::kul::hash::set::String con
     if (objects.size()) starDirs.emplace_back(objD.path());
     std::vector<std::string> obV;
     auto const libs = Executioner::link_libraries(*this, comp);
-    LinkDAO dao{this->context(), linker, linkEnd, lib, starDirs, obV, libs,
-                libraryPaths(),  m,      dryRun};
+    auto const env = this->context().state().compileEnv;
+    LinkDAO_crt const dao{env, linker, linkEnd,        lib, starDirs,
+                          obV, libs,   libraryPaths(), m,   dryRun};
 
     CompilerProcessCapture const& cpc = comp->buildLibrary(dao);
     if (dryRun)
