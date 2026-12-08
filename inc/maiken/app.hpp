@@ -46,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/defs.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/except.hpp"
+#include "mkn/kul/generator.hpp"
 #include "mkn/kul/map.hpp"
 
 namespace mkn {
@@ -267,6 +268,9 @@ class MKN_KUL_PUBLISH Application : public Constants {
   mkn::kul::Dir const& buildDir() const { return bd; }
   std::string const& binary() const { return bin; }
   std::string const& profile() const { return p; }
+  // the profile's own node, then each in-file parent's (parent:, resolved here) to the last; no
+  //  profile: the file's root first
+  mkn::kul::Generator<YAML::Node> profileNodes() const;
   maiken::Project const& project() const { return proj; }
   std::vector<Application*> const& dependencies() const { return deps; }
   std::vector<Application*> const& revendencies() const { return rdeps; }
