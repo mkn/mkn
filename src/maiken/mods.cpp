@@ -84,7 +84,7 @@ void maiken::Application::mod(mkn::kul::hash::set::String& mods, std::vector<YAM
 
     {
       auto const am = proj.find("&"), ha = proj.find("#");
-      if (proj == this->project().root()[STR_NAME].Scalar()) {
+      if (proj == this->project().schema().name) {
         node[STR_LOCAL] = ".";
         if (am != std::string::npos || ha != std::string::npos)
           KEXIT(1,

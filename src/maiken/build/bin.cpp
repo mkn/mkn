@@ -201,7 +201,7 @@ void Application::buildExecutable(mkn::kul::hash::set::String const& objects_)
     KEXIT(1, "Unable to handle artifact: \"" + file + "\" - type is not in file list");
   std::string const oType("." + (*AppVars::INSTANCE().envVars().find("MKN_OBJ")).second);
   mkn::kul::Dir objD(buildDir().join("obj")), tmpD(buildDir().join("tmp"));
-  auto const name(out.empty() ? project().root()[STR_NAME].Scalar() : out);
+  auto const name(out.empty() ? project().schema().name : out);
   std::vector<std::filesystem::path> starDirs;
   if (Compilers::INSTANCE().get(fs[fileType][STR_COMPILER])->sourceIsBin()) {
     objects = objects_;  // e.g. C#: no objects, the sources (the main's too) are linked

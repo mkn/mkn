@@ -123,7 +123,7 @@ void maiken::Application::buildDepVec(std::string const& depVal) {
   for (Application* ap : deps) {
     Application& a(*ap);
     a.buildDepVecRec(dePs, AppVars::INSTANCE().dependencyLevel(), i, include);
-    auto const name(a.project().root()[STR_NAME].Scalar());
+    auto const name(a.project().schema().name);
     std::stringstream ss;
     ss << name << "[" << (a.p.empty() ? "@" : a.p) << "]";
     if (AppVars::INSTANCE().dependencyLevel() || include.count(ss.str())) a.ig = 0;
@@ -166,7 +166,7 @@ void maiken::Application::buildDepVecRec(
     std::unordered_map<uint16_t, std::vector<Application*>>& dePs, int16_t ig, int16_t i,
     mkn::kul::hash::set::String const& inc) {
   for (auto* const a : deps) {
-    auto name = a->project().root()[STR_NAME].Scalar();
+    auto name = a->project().schema().name;
     std::stringstream ss;
     ss << name << "[" << (a->p.empty() ? name : a->p) << "]";
     if (ig > 0 || inc.count(name) || inc.count(ss.str())) a->ig = 0;

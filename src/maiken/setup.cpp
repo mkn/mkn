@@ -67,12 +67,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace maiken {
 void sub_initializer(Application const& app) {
-  auto const& STR_SUB = Constants::STR_SUB;
-
-  auto const process = [&](auto n) {
-    if (n[STR_SUB] && n[STR_SUB].IsScalar()) {
-      auto const lines = mkn::kul::String::LINES(n[STR_SUB].Scalar());
-      for (auto const& input_line : lines) {
+  for (auto const* keys : app.profileKeys())
+    if (keys->sub)
+      for (auto const& input_line : mkn::kul::String::LINES(*keys->sub))
         for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, input_line))) {
           auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
           mkn::kul::Dir const local{pInfo.local};
@@ -80,11 +77,6 @@ void sub_initializer(Application const& app) {
             SCMGetter::GET(local, pInfo.scm)
                 ->co(local.path(), SCMGetter::REPO(local, pInfo.scm), pInfo.version);
         }
-      }
-    }
-  };
-
-  for (auto const& n : app.profileNodes()) process(n);
 }
 
 }  // namespace maiken
@@ -102,7 +94,7 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     Projects::INSTANCE().reload(proj);
   }
   setSuper();
-  if (scr.empty()) scr = project().root()[STR_NAME].Scalar();
+  if (scr.empty()) scr = project().schema().name;
 
   this->resolveProperties();
   this->preSetupValidation();
@@ -239,15 +231,16 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   this->postSetupValidation();
   bool nm = 1;
 
-  for (auto const& n : profileNodes()) {
-    if (n[STR_MODE] && nm) {
-      this->mode(compiler::mode_from(n[STR_MODE].Scalar()));
+  // each the profile's own, else the nearest parent's
+  for (auto const* keys : profileKeys()) {
+    if (keys->mode && nm) {
+      this->mode(compiler::mode_from(*keys->mode));
       nm = 0;
     }
-    if (out.empty() && n[STR_OUT]) out = Properties::RESOLVE(*this, n[STR_OUT].Scalar());
-    if (!main_ && n[STR_MAIN]) addMainLine(n[STR_MAIN].Scalar());
-    if (tests.empty() && n[STR_TEST]) tests = Project::populate_tests(n[STR_TEST]);
-    if (lang.empty() && n[STR_LANG]) lang = n[STR_LANG].Scalar();
+    if (out.empty() && keys->out) out = Properties::RESOLVE(*this, *keys->out);
+    if (!main_ && keys->main) addMainLine(*keys->main);
+    if (tests.empty() && keys->test) tests = Project::populate_tests(*keys->test);
+    if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
   if (!main_ && lang.empty()) resolveLang();
@@ -321,13 +314,17 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     }
   };
 
+  if (inst.path().empty())
+    for (auto const* keys : profileKeys())
+      if (keys->install) {
+        inst = mkn::kul::Dir(Properties::RESOLVE(*this, *keys->install));
+        if (!inst && !inst.mk())
+          KEXIT(1, "install tag is not a valid directory\n" + project().dir().path());
+        inst = mkn::kul::Dir(inst.real());
+        break;
+      }
+
   for (auto const& n : profileNodes()) {
-    if (inst.path().empty() && n[STR_INSTALL]) {
-      inst = mkn::kul::Dir(Properties::RESOLVE(*this, n[STR_INSTALL].Scalar()));
-      if (!inst && !inst.mk())
-        KEXIT(1, "install tag is not a valid directory\n" + project().dir().path());
-      inst = mkn::kul::Dir(inst.real());
-    }
     if_args(n, STR_IF_ARG, arg, cArg);
     if_args(n, STR_PUB_ARG, arg, cArg, true);  // keyed as if_arg; a scalar pub_arg has no entries
     if_args(n, STR_IF_LNK, lnk, cLnk);

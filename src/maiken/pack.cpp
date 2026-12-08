@@ -87,7 +87,7 @@ void maiken::Application::pack() KTHROW(mkn::kul::Exception) {
     if (!app->srcs.empty()) {
       auto const& a = *app;
       mkn::kul::Dir outD(a.inst ? a.inst.real() : a.buildDir());
-      std::string n = a.project().root()[STR_NAME].Scalar();
+      std::string n = a.project().schema().name;
       if (!LibFinder::findAdd(a.baseLibFilename(), outD, lib))
         KEXIT(1, "Depedency Project lib not found, try building: ", a.buildDir().real());
     }

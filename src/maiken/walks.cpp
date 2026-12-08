@@ -36,7 +36,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/yaml/query.hpp"
 #include "yaml-cpp/yaml.h"
 
+#include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 mkn::kul::Generator<YAML::Node> maiken::Application::profileNodes() const {
@@ -59,4 +61,19 @@ mkn::kul::Generator<maiken::Application*> maiken::Application::dependencyWalk(
     for (auto* const dep : deps) co_yield dep;
   else
     for (auto dep = deps.rbegin(); dep != deps.rend(); ++dep) co_yield *dep;
+}
+
+mkn::kul::Generator<maiken::schema::Keys const*> maiken::Application::profileKeys() const {
+  auto const& file = project().schema();
+  std::vector<std::pair<std::string const*, schema::Keys const*>> keys;  // name, keys
+  if (p.empty()) keys.emplace_back(&file.name, &file);
+  for (auto const& profile : file.profile) keys.emplace_back(&profile.name, &profile);
+  // preSetupValidation has refused a missing parent or a cycle
+  for (auto name = p.empty() ? file.name : p; !name.empty();) {
+    auto const it =
+        std::find_if(keys.begin(), keys.end(), [&](auto const& k) { return *k.first == name; });
+    if (it == keys.end()) co_return;
+    co_yield it->second;
+    name = it->second->parent ? Properties::RESOLVE(*this, *it->second->parent) : std::string{};
+  }
 }

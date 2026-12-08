@@ -105,7 +105,7 @@ void maiken::Application::scmUpdate(bool const& f) KTHROW(mkn::kul::scm::Excepti
         !this->scr.empty() ? this->scr
         : this->project().root()[STR_SCM]
             ? Properties::RESOLVE(*this, this->project().root()[STR_SCM].Scalar())
-            : this->project().root()[STR_NAME].Scalar());
+            : this->project().schema().name);
 
     scmUpdate(f, scm, SCMGetter::REPO(this->project().dir(), tscr, isMod));
     UpdateTracker::INSTANCE().add(this->project().dir().real());

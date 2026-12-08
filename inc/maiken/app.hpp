@@ -271,6 +271,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   // the profile's own node, then each in-file parent's (parent:, resolved here) to the last; no
   //  profile: the file's root first
   mkn::kul::Generator<YAML::Node> profileNodes() const;
+  // as profileNodes, the profiles as read (schema.hpp): the file's root as its shared Keys
+  mkn::kul::Generator<schema::Keys const*> profileKeys() const;
   maiken::Project const& project() const { return proj; }
   std::vector<Application*> const& dependencies() const { return deps; }
   // the dependencies, each once: their own first (build order) or this one's first. Direct ones
@@ -352,11 +354,11 @@ class MKN_KUL_PUBLISH Application : public Constants {
   auto root() const { return ro; }
 
   std::string baseLibFilename() const {
-    std::string const n = project().root()[STR_NAME].Scalar();
+    std::string const n = project().schema().name;
     return out.empty() ? inst ? p.empty() ? n : n + "_" + p : n : out;
   }
   auto binaryFile() const {
-    auto const name(out.empty() ? project().root()[STR_NAME].Scalar() : out);
+    auto const name(out.empty() ? project().schema().name : out);
     auto const install = mkn::kul::Dir(inst ? inst.real() : buildDir());
     return mkn::kul::File(install.join(name));
   }

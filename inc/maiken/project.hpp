@@ -81,7 +81,7 @@ class MKN_KUL_PUBLISH Project : public mkn::kul::yaml::File, public Constants {
   // schema.hpp's DAOs are the schema: no NodeValidator list
   mkn::kul::yaml::Validator validator() const;
 
-  static mkn::kul::hash::map::S2S populate_tests(YAML::Node const& node);
+  static mkn::kul::hash::map::S2S populate_tests(std::string const& test);
   std::vector<Application const*> getBinaryTargets() const;
 
  private:

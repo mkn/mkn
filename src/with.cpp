@@ -54,7 +54,7 @@ void maiken::Application::withArgs(
       parseDependencyString(with_str, withs);
     } catch (mkn::kul::Exception const& e) {
       if (with_str[0] == '[' && with_str[with_str.size() - 1] == ']')
-        withs.insert(this->project().root()[STR_NAME].Scalar() + with_str);
+        withs.insert(this->project().schema().name + with_str);
       else
         KEXIT(1, MKN_ERR_INVALID_WIT_CLI);
     }
@@ -84,7 +84,7 @@ void maiken::Application::with(
     if (!node[STR_PROFILE]) node[STR_PROFILE] = profiles;
 
     auto am = proj.find("&"), ha = proj.find("#");
-    if (proj == this->project().root()[STR_NAME].Scalar()) {
+    if (proj == this->project().schema().name) {
       node[STR_LOCAL] = ".";
       if (am != std::string::npos || ha != std::string::npos)
         KEXIT(1,

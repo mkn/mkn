@@ -247,7 +247,7 @@ void maiken::Application::showProfiles() {
 
 void maiken::Application::showTree() const {
   KOUT(NON) << "++++++++ PROJECT TREE ++++++++";
-  KOUT(NON) << " " << this->project().root()[STR_NAME].Scalar() << "["
+  KOUT(NON) << " " << this->project().schema().name << "["
             << (this->p.empty() ? "@" : this->p) << "]";
   showTreeRecursive(1);
   KOUT(NON) << "++++++++++++++++++++++++++++++";
@@ -257,7 +257,7 @@ void maiken::Application::showTreeRecursive(uint8_t i) const {
   for (auto* const d : deps) {
     std::stringstream ss;
     for (size_t r = 0; r < i; r++) ss << "+";
-    KOUT(NON) << " " << ss.str() << " " << d->project().root()[STR_NAME].Scalar() << "["
+    KOUT(NON) << " " << ss.str() << " " << d->project().schema().name << "["
               << (d->p.empty() ? "@" : d->p) << "]";
     d->showTreeRecursive((++i)--);
   }
