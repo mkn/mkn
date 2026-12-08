@@ -35,6 +35,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/log.hpp"
 #include "mkn/kul/yaml.hpp"
 #include "maiken/defs.hpp"
+#include "maiken/schema.hpp"
 #include "mkn/kul/defs.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/except.hpp"
@@ -72,15 +73,22 @@ class Projects;
 class MKN_KUL_PUBLISH Project : public mkn::kul::yaml::File, public Constants {
  public:
   Project(mkn::kul::File const& f) : mkn::kul::yaml::File(f.real()), m_dir(f.dir().real()) {}
-  Project(Project const& p) : mkn::kul::yaml::File(p), m_dir(p.m_dir.real()) {}
+  Project(Project const& p)
+      : mkn::kul::yaml::File(p), m_dir(p.m_dir.real()), m_schema(p.m_schema) {}
   mkn::kul::Dir const& dir() const { return m_dir; }
+  // the file as written, checked: see schema.hpp
+  schema::Project const& schema() const { return m_schema; }
+  // schema.hpp's DAOs are the schema: no NodeValidator list
   mkn::kul::yaml::Validator validator() const;
 
   static mkn::kul::hash::map::S2S populate_tests(YAML::Node const& node);
   std::vector<Application const*> getBinaryTargets() const;
 
  private:
+  void readSchema() KTHROW(ProjectException);
+
   mkn::kul::Dir const m_dir;
+  schema::Project m_schema;
   friend class Projects;
   friend class Application;
   friend class mkn::kul::yaml::File;
@@ -102,11 +110,7 @@ class Projects {
     if (!f.is()) KEXCEPT(ProjectException, "project file does not exist:\n" + f.full());
     if (!m_projects.count(f.real())) {
       auto project = std::make_unique<Project>(f);
-      try {
-        mkn::kul::yaml::Item::VALIDATE(project->root(), project->validator().children());
-      } catch (mkn::kul::yaml::Exception const& e) {
-        KEXCEPT(ProjectException, "YAML error encountered in file: " + f.real());
-      }
+      project->readSchema();
       auto pp = project.get();
       m_pps.push_back(std::move(project));
       m_projects.insert(f.real(), pp);
@@ -116,6 +120,7 @@ class Projects {
   void reload(Project const& proj) {
     if (!m_reloaded.count(proj.file())) {
       m_projects[proj.file()]->reload();
+      m_projects[proj.file()]->readSchema();
       m_reloaded.insert(proj.file());
     }
   }

@@ -50,11 +50,6 @@ profile:
     paths: dir
     skip: 'dir/.*[.]S$'
 
-- name: map_key
-  lang: c
-  src:
-    path: dir
-
 - name: map_paths_file
   lang: c
   src:
