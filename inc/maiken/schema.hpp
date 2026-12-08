@@ -55,59 +55,60 @@ template <typename Map>
 using list_of = std::variant<std::vector<Map>, std::vector<std::string>>;
 
 struct Dep {
-  text name, version, profile, scm, local;
+  text name = {}, version = {}, profile = {}, scm = {}, local = {};
 
   static auto fields(auto& self);
 };
 
-struct Mod {
-  text name, version, profile, bin, scm, local;
-  YAML::Node init, compile, link, test, pack;  // the module's own arguments per phase
+struct Mod : Dep {  // a dependency that is a module: its binary, its arguments per phase
+  text bin = {};
+  std::optional<YAML::Node> init = {}, compile = {}, link = {}, test = {}, pack = {};
 
   static auto fields(auto& self);
 };
 
 struct Env {
-  std::string name, value;
-  text mode;  // append, prepend or replace
+  std::string name = {}, value = {};
+  text mode = {};  // append, prepend or replace
 
   static auto fields(auto& self);
 };
 
 struct Src {  // src: as a map
-  text paths, files, skip;
+  text paths = {}, files = {}, skip = {};
 
   static auto fields(auto& self);
 };
 
 // the keys a profile and the file's root share
 struct Keys {
-  text parent, inc, path, lib, link, lang, main, test, bin, mode, arg, install, out, self, sub,
-      with;
-  std::optional<std::variant<Src, std::string>> src;
-  std::optional<std::variant<dao::entries<std::string>, std::string>> pub_arg;  // a map: if_arg's
+  text parent = {}, inc = {}, path = {}, lib = {}, link = {}, lang = {}, main = {}, test = {},
+       bin = {}, mode = {}, arg = {}, install = {}, out = {}, self = {}, sub = {}, with = {};
+  std::optional<std::variant<Src, std::string>> src = {};
+  std::optional<std::variant<dao::entries<std::string>, std::string>> pub_arg =
+      {};  // a map: if_arg's
   std::optional<std::variant<std::vector<std::variant<Env, std::string>>, std::vector<std::string>>>
-      env;
-  std::optional<list_of<Dep>> dep;
-  std::optional<list_of<Mod>> mod;
-  dao::entries<list_of<Dep>> if_dep;  // keyed by OS
-  dao::entries<list_of<Mod>> if_mod;
-  dao::entries<std::string> if_arg, if_inc, if_lib, if_src, if_link;
+      env = {};
+  std::optional<list_of<Dep>> dep = {};
+  std::optional<list_of<Mod>> mod = {};
+  dao::entries<list_of<Dep>> if_dep = {};  // keyed by OS
+  dao::entries<list_of<Mod>> if_mod = {};
+  dao::entries<std::string> if_arg = {}, if_inc = {}, if_lib = {}, if_src = {}, if_link = {};
 
   static auto fields(auto& self);
 };
 
 struct Profile : Keys {
-  std::string name;
+  std::string name = {};
 
   static auto fields(auto& self);
 };
 
 struct Project : Keys {
-  std::string name;
-  text version, scm, super, ext;
-  dao::entries<std::string> property;
-  std::vector<Profile> profile;
+  std::string name = {};
+  text version = {}, scm = {}, super = {}, ext = {};
+  dao::entries<std::string> property = {};
+  std::vector<Profile> profile = {};
 
   static auto fields(auto& self);
 };
@@ -121,12 +122,10 @@ auto maiken::schema::Dep::fields(auto& self) {
 }
 
 auto maiken::schema::Mod::fields(auto& self) {
-  return std::tuple{dao::kv{"name", self.name},       dao::kv{"version", self.version},
-                    dao::kv{"profile", self.profile}, dao::kv{"bin", self.bin},
-                    dao::kv{"scm", self.scm},         dao::kv{"local", self.local},
-                    dao::kv{"init", self.init},       dao::kv{"compile", self.compile},
-                    dao::kv{"link", self.link},       dao::kv{"test", self.test},
-                    dao::kv{"pack", self.pack}};
+  return std::tuple_cat(Dep::fields(self),
+                        std::tuple{dao::kv{"bin", self.bin}, dao::kv{"init", self.init},
+                                   dao::kv{"compile", self.compile}, dao::kv{"link", self.link},
+                                   dao::kv{"test", self.test}, dao::kv{"pack", self.pack}});
 }
 
 auto maiken::schema::Env::fields(auto& self) {

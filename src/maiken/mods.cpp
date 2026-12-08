@@ -44,8 +44,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unordered_map>
 #include <vector>
 
-void maiken::Application::modArgs(std::string const mod_str, std::vector<YAML::Node>& mod_nodes,
-                                  std::function<void(YAML::Node const&, bool const)> getIfMissing) {
+void maiken::Application::modArgs(std::string const mod_str, std::vector<schema::Mod>& mod_specs,
+                                  GetIfMissing getIfMissing) {
   if (mod_str.size()) {
     mkn::kul::hash::set::String mods;
     std::stringstream ss;
@@ -63,18 +63,18 @@ void maiken::Application::modArgs(std::string const mod_str, std::vector<YAML::N
     }
     if (rb != lb) KEXIT(1, "Invalid -m - inconsistent {} brackets");
     if (ss.str().size()) mods.insert(ss.str());
-    mod(mods, mod_nodes, getIfMissing);
+    mod(mods, mod_specs, getIfMissing);
   }
 }
 
-void maiken::Application::mod(mkn::kul::hash::set::String& mods, std::vector<YAML::Node>& mod_nodes,
-                              std::function<void(YAML::Node const&, bool const)> getIfMissing) {
+void maiken::Application::mod(mkn::kul::hash::set::String& mods,
+                              std::vector<schema::Mod>& mod_specs, GetIfMissing getIfMissing) {
   for (auto mod : mods) {
     mkn::kul::String::REPLACE_ALL(mod, mkn::kul::os::EOL(), "");
     mkn::kul::String::TRIM(mod);
     if (mod.empty()) continue;
 
-    auto& node = mod_nodes.emplace_back();
+    YAML::Node node;
 
     ProjectInfo pInfo = ProjectInfo::PARSE_LINE(mod);
     auto& [local, profiles, proj, version, scm, curlies] = pInfo;
@@ -115,8 +115,6 @@ void maiken::Application::mod(mkn::kul::hash::set::String& mods, std::vector<YAM
     if (curlies.size())
       for (auto const p : mkn::kul::bon::from("{" + curlies + "}")) node[p.first] = p.second;
 
-    YAML::Emitter out;
-    out << node;
-    getIfMissing(node, 1);
+    getIfMissing(mod_specs.emplace_back(mkn::kul::dao::read<schema::Mod>(node, "-m " + mod)), 1);
   }
 }

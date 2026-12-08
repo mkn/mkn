@@ -171,11 +171,14 @@ class MKN_KUL_PUBLISH Application : public Constants {
 
   void populateMapsFromDependencies() KTHROW(mkn::kul::Exception);
 
-  void loadDepOrMod(YAML::Node const& node, mkn::kul::Dir const& depOrMod, bool module)
+  void loadDepOrMod(schema::Dep const& spec, mkn::kul::Dir const& depOrMod, bool module)
       KTHROW(mkn::kul::Exception);
-  mkn::kul::Dir resolveDepOrModDirectory(YAML::Node const& d, bool module);
-  void popDepOrMod(YAML::Node const& n, std::vector<Application*>& vec, std::string const& s,
-                   bool module, bool with = 0) KTHROW(mkn::kul::Exception);
+  mkn::kul::Dir resolveDepOrModDirectory(schema::Dep const& spec, bool module);
+  // specs' applications into vec (a dependency's parent is this unless with), self's profiles
+  //  of this project too, each set up
+  void popDepOrMod(std::vector<schema::Mod> const& specs, std::vector<Application*>& vec,
+                   bool module, bool with = 0, std::optional<std::string> const& self = {})
+      KTHROW(mkn::kul::Exception);
 
   mkn::kul::hash::set::String inactiveMains() const;
 
@@ -243,16 +246,17 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void manifest() KTHROW(mkn::kul::Exception);
   void buildDirectory(std::filesystem::path const& dir);
 
-  void withArgs(std::string const with, std::vector<YAML::Node>& with_nodes,
-                std::function<void(YAML::Node const& n, bool const mod)> getIfMissing,
-                bool const dep);
-  void with(mkn::kul::hash::set::String const& withs, std::vector<YAML::Node>& with_nodes,
-            std::function<void(YAML::Node const& n, bool const mod)> getIfMissing, bool const dep);
+  // a -w / -m / with: / dep: / mod: line as specs (the schema's), each fetched if missing
+  using GetIfMissing = std::function<void(schema::Dep const& spec, bool const mod)>;
+  void withArgs(std::string const with, std::vector<schema::Mod>& with_specs,
+                GetIfMissing getIfMissing, bool const dep);
+  void with(mkn::kul::hash::set::String const& withs, std::vector<schema::Mod>& with_specs,
+            GetIfMissing getIfMissing, bool const dep);
 
-  void modArgs(std::string const mod_str, std::vector<YAML::Node>& mod_nodes,
-               std::function<void(YAML::Node const& n, bool const mod)> getIfMissing);
-  void mod(mkn::kul::hash::set::String& mods, std::vector<YAML::Node>& mod_nodes,
-           std::function<void(YAML::Node const& n, bool const mod)> getIfMissing);
+  void modArgs(std::string const mod_str, std::vector<schema::Mod>& mod_specs,
+               GetIfMissing getIfMissing);
+  void mod(mkn::kul::hash::set::String& mods, std::vector<schema::Mod>& mod_specs,
+           GetIfMissing getIfMissing);
 
   static void showHelp();
 

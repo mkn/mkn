@@ -45,9 +45,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unordered_map>
 #include <vector>
 
-void maiken::Application::withArgs(
-    std::string const with_str, std::vector<YAML::Node>& with_nodes,
-    std::function<void(YAML::Node const& n, bool const mod)> getIfMissing, bool const dep) {
+void maiken::Application::withArgs(std::string const with_str, std::vector<schema::Mod>& with_specs,
+                                   GetIfMissing getIfMissing, bool const dep) {
   if (with_str.size()) {
     mkn::kul::hash::set::String withs;
     try {
@@ -58,13 +57,13 @@ void maiken::Application::withArgs(
       else
         KEXIT(1, MKN_ERR_INVALID_WIT_CLI);
     }
-    with(withs, with_nodes, getIfMissing, dep);
+    with(withs, with_specs, getIfMissing, dep);
   }
 }
 
-void maiken::Application::with(
-    mkn::kul::hash::set::String const& withs, std::vector<YAML::Node>& with_nodes,
-    std::function<void(YAML::Node const& n, bool const mod)> getIfMissing, bool const dep) {
+void maiken::Application::with(mkn::kul::hash::set::String const& withs,
+                               std::vector<schema::Mod>& with_specs, GetIfMissing getIfMissing,
+                               bool const dep) {
   for (auto const& with : withs) {
     YAML::Node node;
     std::string proj = Properties::RESOLVE(*this, with);
@@ -114,7 +113,8 @@ void maiken::Application::with(
     }
     if (!proj.empty()) node[STR_NAME] = proj;
 
-    with_nodes.push_back(node);
+    auto const& spec =  // a dependency's keys only
+        with_specs.emplace_back(schema::Mod{mkn::kul::dao::read<schema::Dep>(node, "-w " + with)});
     if (!dep && !proj.empty()) {
       std::stringstream with_define;
       mkn::kul::String::REPLACE_ALL(proj, ".", "_");
@@ -122,6 +122,6 @@ void maiken::Application::with(
       with_define << " -DMKN_WITH_" << proj << " ";
       arg += with_define.str();
     }
-    getIfMissing(node, 0);
+    getIfMissing(spec, 0);
   }
 }

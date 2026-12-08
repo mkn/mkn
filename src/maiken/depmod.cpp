@@ -56,7 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-void maiken::Application::loadDepOrMod(YAML::Node const& node, mkn::kul::Dir const& depOrMod,
+void maiken::Application::loadDepOrMod(schema::Dep const& spec, mkn::kul::Dir const& depOrMod,
                                        bool module) KTHROW(mkn::kul::Exception) {
   MKN_KUL_DBG_FUNC_ENTER;
 
@@ -66,23 +66,20 @@ void maiken::Application::loadDepOrMod(YAML::Node const& node, mkn::kul::Dir con
 #ifdef MKN_DISABLE_SCM
   KEXIT(1, "dep does not exist and remote retrieval is disabled - path: " + depOrMod.path());
 #endif
-  if (!node[STR_SCM] && !node[STR_NAME])
+  if (!spec.scm && !spec.name)
     KEXIT(1,
           "dep has no name or scm tag so cannot be resolved automatically from "
           "remote repositories - path: " +
               depOrMod.path());
   mkn::kul::os::PushDir project_pushd(this->project().dir());
-  std::string const& tscr(node[STR_SCM] ? Properties::RESOLVE(*this, node[STR_SCM].Scalar())
-                                        : node[STR_NAME].Scalar());
-  std::string const& v(node[STR_VERSION] ? Properties::RESOLVE(*this, node[STR_VERSION].Scalar())
-                                         : "");
+  std::string const tscr(spec.scm ? Properties::RESOLVE(*this, *spec.scm) : *spec.name);
+  std::string const v(spec.version ? Properties::RESOLVE(*this, *spec.version) : "");
   try {
     KOUT(NON) << SCMGetter::GET(depOrMod, tscr, module)
                      ->co(depOrMod.path(), SCMGetter::REPO(depOrMod, tscr, module), v);
   } catch (mkn::kul::scm::Exception const& e) {
-    if (node[STR_NAME])
-      if (mkn::kul::File const version{".mkn/" + type + "/ver/" + node[STR_NAME].Scalar()})
-        version.rm();
+    if (spec.name)
+      if (mkn::kul::File const version{".mkn/" + type + "/ver/" + *spec.name}) version.rm();
 
     std::rethrow_exception(std::current_exception());
   }
@@ -125,20 +122,20 @@ void write_cache_version(std::string const& name, std::string const& version,
   mkn::kul::io::Writer(verFile.full()) << version;
 }
 
-mkn::kul::Dir maiken::Application::resolveDepOrModDirectory(YAML::Node const& n, bool module) {
+mkn::kul::Dir maiken::Application::resolveDepOrModDirectory(schema::Dep const& spec, bool module) {
   MKN_KUL_DBG_FUNC_ENTER;
 
   std::string const type = module ? "mod" : "dep";
 
   std::string d;
-  if (n[STR_LOCAL])
-    d = Properties::RESOLVE(*this, n[STR_LOCAL].Scalar());
+  if (spec.local)
+    d = Properties::RESOLVE(*this, *spec.local);
   else {
-    std::string const depName(Properties::RESOLVE(*this, n[STR_NAME].Scalar()));
+    std::string const depName(Properties::RESOLVE(*this, spec.name.value_or("")));
     d = AppVars::INSTANCE().properkeys().at(module ? "MKN_MOD_REPO" : "MKN_REPO");
     try {
       auto resolveSCMBranch = [&]() -> std::string {
-        if (n[STR_VERSION]) return Properties::RESOLVE(*this, n[STR_VERSION].Scalar());
+        if (spec.version) return Properties::RESOLVE(*this, *spec.version);
         if (auto app = Applications::INSTANCE().getOrNullptr(depName))
           return app->project().dir().name();
 
@@ -161,20 +158,21 @@ mkn::kul::Dir maiken::Application::resolveDepOrModDirectory(YAML::Node const& n,
   return mkn::kul::Dir(d);
 }
 
-void maiken::Application::popDepOrMod(YAML::Node const& n, std::vector<Application*>& vec,
-                                      std::string const& s, bool module, bool with)
+void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
+                                      std::vector<Application*>& vec, bool module, bool with,
+                                      std::optional<std::string> const& self)
     KTHROW(mkn::kul::Exception) {
   MKN_KUL_DBG_FUNC_ENTER;
 
-  auto setApp = [&](Application& app, YAML::Node const& node) {
-    if (node[STR_SCM]) app.scr = Properties::RESOLVE(*this, node[STR_SCM].Scalar());
-    if (node[STR_VERSION]) app.scv = Properties::RESOLVE(*this, node[STR_VERSION].Scalar());
-    if (module && node) {
-      if (node[STR_INIT]) this->modInit(&app, node[STR_INIT]);
-      if (node[STR_COMPILE]) this->modCompile(&app, node[STR_COMPILE]);
-      if (node[STR_LINK]) this->modLink(&app, node[STR_LINK]);
-      if (node[STR_TEST]) this->modTest(&app, node[STR_TEST]);
-      if (node[STR_PACK]) this->modPack(&app, node[STR_PACK]);
+  auto setApp = [&](Application& app, schema::Mod const& spec) {
+    if (spec.scm) app.scr = Properties::RESOLVE(*this, *spec.scm);
+    if (spec.version) app.scv = Properties::RESOLVE(*this, *spec.version);
+    if (module) {
+      if (spec.init) this->modInit(&app, *spec.init);
+      if (spec.compile) this->modCompile(&app, *spec.compile);
+      if (spec.link) this->modLink(&app, *spec.link);
+      if (spec.test) this->modTest(&app, *spec.test);
+      if (spec.pack) this->modPack(&app, *spec.pack);
       app.isMod = 1;
     }
   };
@@ -207,25 +205,20 @@ void maiken::Application::popDepOrMod(YAML::Node const& n, std::vector<Applicati
       return false;
     };
 
-    if (depOrMod[STR_PROFILE]) {
-      for (auto p : mkn::kul::String::SPLIT(
-               Properties::RESOLVE(*this, depOrMod[STR_PROFILE].Scalar()), ' ')) {
+    if (depOrMod.profile) {
+      for (auto p : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, *depOrMod.profile), ' ')) {
         if (p.empty()) continue;
         f = 0;
         if (p == "@")
           p = "";
         else
-          for (auto const& node : c.root()[STR_PROFILE])
-            if (node[STR_NAME].Scalar() == p) {
-              f = 1;
-              break;
-            }
+          f = std::any_of(c.schema().profile.begin(), c.schema().profile.end(),
+                          [&](auto const& profile) { return profile.name == p; });
 
         if (!f && !p.empty())
           KEXIT(1, "profile does not exist\n" + p + "\n" + project().dir().path());
 
-        if (!module && (depOrMod[STR_NAME] && withoutThis(depOrMod[STR_NAME].Scalar(), p)))
-          continue;
+        if (!module && (depOrMod.name && withoutThis(*depOrMod.name, p))) continue;
         auto* app = Applications::INSTANCE().getOrCreate(c, p, 0);
         if (!with && !module) app->par = this;
         setApp(*app, depOrMod);
@@ -234,7 +227,7 @@ void maiken::Application::popDepOrMod(YAML::Node const& n, std::vector<Applicati
         apps.push_back(std::make_pair(app->project().dir().path(), app->p));
       }
     } else {
-      if (!module && (depOrMod[STR_NAME] && withoutThis(depOrMod[STR_NAME].Scalar(), ""))) return;
+      if (!module && (depOrMod.name && withoutThis(*depOrMod.name, ""))) return;
       auto* app = Applications::INSTANCE().getOrCreate(c, "", 0);
       if (!with && !module) app->par = this;
       setApp(*app, depOrMod);
@@ -244,11 +237,10 @@ void maiken::Application::popDepOrMod(YAML::Node const& n, std::vector<Applicati
     }
   };
 
-  for (auto const& depOrMod : n[s]) lam(depOrMod);
+  for (auto const& depOrMod : specs) lam(depOrMod);
 
-  if (!module && n[STR_SELF])
-    for (auto const& split :
-         mkn::kul::String::SPLIT(Properties::RESOLVE(*this, n[STR_SELF].Scalar()), ' ')) {
+  if (!module && self)
+    for (auto const& split : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, *self), ' ')) {
       auto* app = Applications::INSTANCE().getOrCreate(project(), split);
       app->par = this;
       app->scr = scr;
@@ -264,10 +256,8 @@ void maiken::Application::popDepOrMod(YAML::Node const& n, std::vector<Applicati
     auto& app(*ap);
     if (app.buildDir().path().empty()) {
       mkn::kul::os::PushDir pushd(app.project().dir());
-      if (app.project().root()[STR_SCM])
-        app.scr = Properties::RESOLVE(app, app.project().root()[STR_SCM].Scalar());
-      if (app.project().root()[STR_BIN])
-        app.bin = Properties::RESOLVE(app, app.project().root()[STR_BIN].Scalar());
+      if (auto const& scm = app.project().schema().scm) app.scr = Properties::RESOLVE(app, *scm);
+      if (auto const& bin = app.project().schema().bin) app.bin = Properties::RESOLVE(app, *bin);
       if (module) app.ro = false;
       app.setup();
       if (app.sources().size()) app.buildDir().mk();
