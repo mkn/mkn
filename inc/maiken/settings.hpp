@@ -81,7 +81,10 @@ class Settings : public mkn::kul::yaml::File, public Constants {
   // this file, then each super: file with the files it extends before the next one
   std::vector<Settings const*> chain() const;
 
+  // schema.hpp's DAO is the schema: no NodeValidator list
   mkn::kul::yaml::Validator validator() const;
+  // the file as written, checked: see schema.hpp
+  schema::Settings const& schema() const { return m_schema; }
   auto remotes(bool const module) const {
     if (module) return remoteModules();
     return remoteRepos();
@@ -139,6 +142,7 @@ class Settings : public mkn::kul::yaml::File, public Constants {
   auto operator[](std::string const& s) const { return root()[s]; }
 
  private:
+  schema::Settings m_schema;
   std::vector<std::string> rrs, rms;
   std::vector<std::unique_ptr<Settings>>
       sups;  // super: files, in order, those seen before left out

@@ -58,12 +58,9 @@ namespace {
 // Mirrors mkn::kul::lang::cpp::GccCompiler::compileSource's resolution of the
 // binary actually invoked for a file type: config prefix/binary, CC/CXX
 // env-overridden, wrapper prefix (e.g. ccache) taking precedence if present.
-std::string resolve_compiler_binary(YAML::Node const& c) {
-  if (!c[maiken::Constants::STR_COMPILER]) return "";
-  auto const id =
-      maiken::Compilers::INSTANCE().identify(c[maiken::Constants::STR_COMPILER].Scalar());
-  std::string const fileType =
-      mkn::kul::String::SPLIT(c[maiken::Constants::STR_TYPE].Scalar(), ':')[0];
+std::string resolve_compiler_binary(maiken::schema::FileType const& file) {
+  auto const id = maiken::Compilers::INSTANCE().identify(file.compiler);
+  std::string const fileType = mkn::kul::String::SPLIT(file.type, ':')[0];
   std::string const overridden = mkn::kul::String::NO_CASE_CMP(fileType, "c")
                                      ? mkn::kul::lang::cpp::CCompiler::CC(id.binary)
                                      : mkn::kul::lang::cpp::CCompiler::CXX(id.binary);
@@ -124,12 +121,12 @@ void maiken::Application::showConfig(bool force) {
 
     std::vector<BinaryRow> rows;
     size_t typeW = 4, archW = 8, compW = 8;
-    for (auto const& c : Settings::INSTANCE().root()[STR_FILE]) {
+    for (auto const& file : Settings::INSTANCE().schema().file) {
       BinaryRow row;
-      row.type = c[STR_TYPE].Scalar();
-      if (c[STR_ARCHIVER]) row.archiver = find_on_path(ps, first_token(c[STR_ARCHIVER].Scalar()));
-      row.compiler = find_on_path(ps, resolve_compiler_binary(c));
-      if (c[STR_LINKER]) row.linker = find_on_path(ps, first_token(c[STR_LINKER].Scalar()));
+      row.type = file.type;
+      if (file.archiver) row.archiver = find_on_path(ps, first_token(*file.archiver));
+      row.compiler = find_on_path(ps, resolve_compiler_binary(file));
+      if (file.linker) row.linker = find_on_path(ps, first_token(*file.linker));
       typeW = (std::max)(typeW, row.type.size());
       archW = (std::max)(archW, row.archiver.size());
       compW = (std::max)(compW, row.compiler.size());
@@ -224,31 +221,25 @@ void maiken::Application::showHelp() {
 }
 
 void maiken::Application::showProfiles() {
-  std::vector<std::string> ss;
-  size_t b = 0, o = 0;
-  for (auto const& n : this->project().root()[STR_PROFILE]) {
-    b = n[STR_NAME].Scalar().size() > b ? n[STR_NAME].Scalar().size() : b;
-    o = n["os"] ? n["os"].Scalar().size() > o ? n["os"].Scalar().size() : o : o;
-  }
-  for (auto const& n : this->project().root()[STR_PROFILE]) {
-    std::string s(n[STR_NAME].Scalar());
-    mkn::kul::String::PAD(s, b);
-    std::string os(n["os"] ? "(" + n["os"].Scalar() + ")" : "");
-    if (!os.empty()) mkn::kul::String::PAD(os, o);
-    std::stringstream s1;
-    s1 << "\t" << s << os;
-    if (n[STR_PARENT])
-      s1 << "\t" << MKN_PARENT << ": " << Properties::RESOLVE(*this, n[STR_PARENT].Scalar());
-    ss.push_back(s1.str());
-  }
+  auto const& profiles = project().schema().profile;
+  std::size_t width = 0;
+  for (auto const& profile : profiles) width = (std::max)(width, profile.name.size());
   KOUT(NON) << MKN_PROFILE;
-  for (auto const& s : ss) KOUT(NON) << s;
+  for (auto const& profile : profiles) {
+    std::string name = profile.name;
+    mkn::kul::String::PAD(name, width);
+    std::stringstream line;
+    line << "\t" << name;
+    if (profile.parent)
+      line << "\t" << MKN_PARENT << ": " << Properties::RESOLVE(*this, *profile.parent);
+    KOUT(NON) << line.str();
+  }
 }
 
 void maiken::Application::showTree() const {
   KOUT(NON) << "++++++++ PROJECT TREE ++++++++";
-  KOUT(NON) << " " << this->project().schema().name << "["
-            << (this->p.empty() ? "@" : this->p) << "]";
+  KOUT(NON) << " " << this->project().schema().name << "[" << (this->p.empty() ? "@" : this->p)
+            << "]";
   showTreeRecursive(1);
   KOUT(NON) << "++++++++++++++++++++++++++++++";
 }

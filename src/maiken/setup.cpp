@@ -184,14 +184,17 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   }
 
   this->populateMapsFromDependencies();
-  std::vector<std::string> fileStrings{STR_ARCHIVER, STR_COMPILER, STR_LINKER};
-
-  for (auto const& files : settings_roots() | yaml::Extract{STR_FILE})
-    for (auto const& c : files.value)
-      for (auto const& s : fileStrings)
-        for (auto const& t : mkn::kul::String::SPLIT(c[STR_TYPE].Scalar(), ':'))
-          if (fs[t].count(s) == 0 && c[s])
-            fs[t].insert(s, Properties::RESOLVE(*files.origin, c[s].Scalar()));
+  // each file type's tools, the first file of the chain giving one first
+  for (auto const* settings : Settings::INSTANCE().chain())
+    for (auto const& file : settings->schema().file) {
+      auto const add = [&](std::string const& key, std::string const& tool) {
+        for (auto const& t : mkn::kul::String::SPLIT(file.type, ':'))
+          if (fs[t].count(key) == 0) fs[t].insert(key, Properties::RESOLVE(*settings, tool));
+      };
+      if (file.archiver) add(STR_ARCHIVER, *file.archiver);
+      add(STR_COMPILER, file.compiler);
+      if (file.linker) add(STR_LINKER, *file.linker);
+    }
 
   if (fs.empty()) {
     for (auto const* ptr : Settings::INSTANCE().chain())

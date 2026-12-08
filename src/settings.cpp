@@ -100,14 +100,15 @@ class SuperSettings {
 };
 
 // super: names, a list (a file per item, spaces and all) or whitespace separated
-static std::vector<std::string> super_names(YAML::Node const& node) {
+static std::vector<std::string> super_names(
+    std::variant<std::string, std::vector<std::string>> const& super) {
   std::vector<std::string> names;
-  if (node.IsSequence()) {
-    for (auto const& n : node)
-      if (!n.Scalar().empty()) names.push_back(n.Scalar());
+  if (auto const* list = std::get_if<1>(&super)) {
+    for (auto const& name : *list)
+      if (!name.empty()) names.push_back(name);
     return names;
   }
-  for (auto const& line : mkn::kul::String::LINES(node.Scalar()))
+  for (auto const& line : mkn::kul::String::LINES(std::get<0>(super)))
     for (auto const& name : mkn::kul::cli::asArgs(line))
       if (!name.empty()) names.push_back(name);
   return names;
@@ -118,7 +119,7 @@ static std::vector<std::string> super_names(YAML::Node const& node) {
 
 std::optional<std::string> maiken::Settings::local_dep_repo() const {
   auto const node = getFirstFound([](auto const& s) -> std::optional<std::string> {
-    if (s[STR_LOCAL] && s[STR_LOCAL][STR_REPO]) return s[STR_LOCAL][STR_REPO].Scalar();
+    if (auto const& local = s.schema().local) return local->repo;
     return std::nullopt;
   });
   if (node) return mkn::kul::Dir{*node}.real();
@@ -127,7 +128,7 @@ std::optional<std::string> maiken::Settings::local_dep_repo() const {
 
 std::optional<std::string> maiken::Settings::local_mod_repo() const {
   auto const node = getFirstFound([](auto const& s) -> std::optional<std::string> {
-    if (s[STR_LOCAL] && s[STR_LOCAL][STR_MOD_REPO]) return s[STR_LOCAL][STR_MOD_REPO].Scalar();
+    if (auto const& local = s.schema().local) return local->mod_repo;
     return std::nullopt;
   });
   if (node) return mkn::kul::Dir{*node}.real();
@@ -137,19 +138,29 @@ std::optional<std::string> maiken::Settings::local_mod_repo() const {
 maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml::File(file_) {
   KLOG(TRC) << file_.string();
   SuperSettings::Loading const loading{mkn::kul::File(file()).real()};
+  try {
+    m_schema = mkn::kul::dao::read<schema::Settings>(root(), file());
+  } catch (mkn::kul::dao::Exception const& e) {
+    KEXCEPT(SettingsException, std::string{"settings file refused: "} + e.what());
+  }
+  if (m_schema.compiler) {
+    auto const& compilers = Compilers::INSTANCE().keys();
+    for (auto const& [key, names] : m_schema.compiler->mask)
+      if (std::find(compilers.begin(), compilers.end(), key) == compilers.end())
+        KEXCEPT(SettingsException, file(), ".compiler.mask.", key, ": not a compiler");
+  }
 
-  if (root()[STR_LOCAL] && root()[STR_LOCAL][STR_REPO]) {
-    mkn::kul::Dir d(root()[STR_LOCAL][STR_REPO].Scalar());
-    if (!d.is() && !d.mk())
-      KEXCEPT(SettingsException, file_.string(), " error: local/repo is not a valid directory");
+  if (auto const& local = m_schema.local) {
+    if (local->repo)
+      if (mkn::kul::Dir d(*local->repo); !d.is() && !d.mk())
+        KEXCEPT(SettingsException, file_.string(), " error: local/repo is not a valid directory");
+    if (local->mod_repo)
+      if (mkn::kul::Dir d(*local->mod_repo); !d.is() && !d.mk())
+        KEXCEPT(SettingsException, file_.string(),
+                " error: local/mod-repo is not a valid directory");
   }
-  if (root()[STR_LOCAL] && root()[STR_LOCAL][STR_MOD_REPO]) {
-    mkn::kul::Dir d(root()[STR_LOCAL][STR_MOD_REPO].Scalar());
-    if (!d.is() && !d.mk())
-      KEXCEPT(SettingsException, file_.string(), " error: local/mod-repo is not a valid directory");
-  }
-  if (root()[STR_SUPER]) {
-    auto const names = super_names(root()[STR_SUPER]);
+  if (m_schema.super) {
+    auto const names = super_names(*m_schema.super);
     if (names.size() > MAX_SUPERS)
       KEXCEPT(SettingsException, file_.string(),
               " error: more than " + std::to_string(MAX_SUPERS) + " super: files");
@@ -192,10 +203,10 @@ maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml:
   }
 
   // remote: repos from the first file of the chain setting them, then the built-in ones
-  auto const remotes = [&](std::string const& key, std::string const& builtin) {
+  auto const remotes = [&](schema::text schema::Repos::* const key, std::string const& builtin) {
     std::vector<std::string> v;
     auto const found = getFirstFound([&](Settings const& s) -> std::optional<std::string> {
-      if (s[STR_REMOTE] && s[STR_REMOTE][key]) return s[STR_REMOTE][key].Scalar();
+      if (auto const& remote = s.schema().remote) return (*remote).*key;
       return std::nullopt;
     });
     if (found)
@@ -203,14 +214,12 @@ maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml:
     for (auto const& r : mkn::kul::String::SPLIT(builtin, ' ')) v.push_back(r);
     return v;
   };
-  rrs = remotes(STR_REPO, MKN_REMOTE_REPO);
-  rms = remotes(STR_MOD_REPO, MKN_REMOTE_MOD);
-  if (root()[STR_COMPILER] && root()[STR_COMPILER][STR_MASK])
-    for (auto const& k : Compilers::INSTANCE().keys())
-      if (root()[STR_COMPILER][STR_MASK][k])
-        for (auto const& s :
-             mkn::kul::String::SPLIT(root()[STR_COMPILER][STR_MASK][k].Scalar(), ' '))
-          Compilers::INSTANCE().addMask(s, k);
+  rrs = remotes(&schema::Repos::repo, MKN_REMOTE_REPO);
+  rms = remotes(&schema::Repos::mod_repo, MKN_REMOTE_MOD);
+  if (m_schema.compiler)
+    for (auto const& [key, names] : m_schema.compiler->mask)
+      for (auto const& name : mkn::kul::String::SPLIT(names, ' '))
+        Compilers::INSTANCE().addMask(name, key);
 }
 
 void maiken::Settings::preorder(std::vector<Settings*>& files) {

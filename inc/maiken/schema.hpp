@@ -116,6 +116,61 @@ struct Project : Keys {
   static auto fields(auto& self);
 };
 
+// a settings file (settings.yaml)
+struct Repos {
+  text repo = {}, mod_repo = {};
+
+  static auto fields(auto& self);
+};
+
+struct Local : Repos {
+  text debugger = {};
+
+  static auto fields(auto& self);
+};
+
+struct FileType {  // a file type's tools: type a list of extensions, e.g. cpp:cxx:cc
+  std::string type = {}, compiler = {};
+  text linker = {}, archiver = {};
+
+  static auto fields(auto& self);
+};
+
+struct DistNode {
+  std::string host = {}, port = {};
+  text user = {}, pass = {};
+
+  static auto fields(auto& self);
+};
+
+struct Dist {
+  text port = {};
+  std::vector<DistNode> nodes = {};
+
+  static auto fields(auto& self);
+};
+
+struct CompilerMasks {
+  dao::entries<std::string> mask = {};  // a compiler's key: names that are it, checked by Settings
+
+  static auto fields(auto& self);
+};
+
+struct Settings {
+  std::optional<std::variant<std::string, std::vector<std::string>>> super = {};
+  dao::entries<std::string> property = {};
+  text inc = {}, path = {};
+  std::optional<Local> local = {};
+  std::optional<Repos> remote = {};
+  std::optional<EnvList> env = {};
+  std::vector<FileType> file = {};
+  std::optional<Dist> dist = {};
+  std::optional<CompilerMasks> compiler = {};
+  dao::entries<YAML::Node> find = {}, bin = {};
+
+  static auto fields(auto& self);
+};
+
 }  // namespace maiken::schema
 
 auto maiken::schema::Dep::fields(auto& self) {
@@ -168,6 +223,52 @@ auto maiken::schema::Project::fields(auto& self) {
                  dao::kv{"scm", self.scm}, dao::kv{"property", self.property},
                  dao::kv{"super", self.super}, dao::kv{"ext", self.ext}},
       Keys::fields(self), std::tuple{dao::kv{"profile", self.profile}});
+}
+
+auto maiken::schema::Repos::fields(auto& self) {
+  return std::tuple{dao::kv{"repo", self.repo}, dao::kv{"mod-repo", self.mod_repo}};
+}
+
+auto maiken::schema::Local::fields(auto& self) {
+  return std::tuple_cat(Repos::fields(self), std::tuple{dao::kv{"debugger", self.debugger}});
+}
+
+auto maiken::schema::FileType::fields(auto& self) {
+  return std::tuple{dao::kv{"type", self.type, dao::required},
+                    dao::kv{"compiler", self.compiler, dao::required},
+                    dao::kv{"linker", self.linker}, dao::kv{"archiver", self.archiver}};
+}
+
+auto maiken::schema::DistNode::fields(auto& self) {
+  return std::tuple{dao::kv{"host", self.host, dao::required},
+                    dao::kv{"port", self.port, dao::required}, dao::kv{"user", self.user},
+                    dao::kv{"pass", self.pass}};
+}
+
+auto maiken::schema::Dist::fields(auto& self) {
+  return std::tuple{dao::kv{"port", self.port}, dao::kv{"nodes", self.nodes}};
+}
+
+auto maiken::schema::CompilerMasks::fields(auto& self) {
+  return std::tuple{dao::kv{"mask", self.mask}};
+}
+
+// dist: only where mkn is built with it (mkn.ram and cereal)
+auto maiken::schema::Settings::fields(auto& self) {
+  return std::tuple_cat(
+      std::tuple{dao::kv{"super", self.super}, dao::kv{"property", self.property},
+                 dao::kv{"inc", self.inc}, dao::kv{"path", self.path}, dao::kv{"local", self.local},
+                 dao::kv{"remote", self.remote}, dao::kv{"env", self.env},
+                 dao::kv{"file", self.file}, dao::kv{"compiler", self.compiler},
+                 dao::kv{"find", self.find}, dao::kv{"bin", self.bin}},
+#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+      std::tuple {
+        dao::kv { "dist", self.dist }
+      }
+#else
+      std::tuple{}
+#endif
+  );
 }
 
 #endif  // MAIKEN_SCHEMA_HPP

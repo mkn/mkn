@@ -60,10 +60,9 @@ class Runner : public Constants {
     std::unique_ptr<mkn::kul::Process> p;
     if (dbg) {
       std::string dbg_bin = mkn::kul::env::GET("MKN_DBG");
-      if (dbg_bin.empty())
-        if (Settings::INSTANCE().root()[STR_LOCAL] &&
-            Settings::INSTANCE().root()[STR_LOCAL][STR_DEBUGGER])
-          dbg_bin = Settings::INSTANCE().root()[STR_LOCAL][STR_DEBUGGER].Scalar();
+      if (auto const& local = Settings::INSTANCE().schema().local;
+          dbg_bin.empty() && local && local->debugger)
+        dbg_bin = *local->debugger;
       if (dbg_bin.empty()) {
 #ifdef _WIN32
         p = std::make_unique<mkn::kul::Process>("cdb");
