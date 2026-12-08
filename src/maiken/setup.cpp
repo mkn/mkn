@@ -272,6 +272,55 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     if (!inst && !inst.mk()) KEXIT(1, "-i/--install is not a valid directory: " + inst.path());
     inst = mkn::kul::Dir(inst.real());
   }
+  // keys of if_arg, if_link and a map pub_arg: [<os>_]<bin, lib, shared, static, an os or a
+  //  compiler>, another os's skipped; of if_inc, if_src and if_lib: an os
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+  auto const is_os = [&](std::string const& key) { return key == os; };
+  auto const for_os = [&](std::string const& key) {
+    auto const at = key.find('_');
+    return at == std::string::npos || key.substr(0, at) == os;
+  };
+  auto const at =
+      [this](YAML::Node const n) -> mkn::kul::Generator<yaml::Found<Application const*>> {
+    co_yield yaml::Found<Application const*>{n, this};
+  };
+  // pub: each matching value is a public argument unit, see addPublicArg
+  auto const if_args = [&](YAML::Node const& n, std::string const& key, std::string& var,
+                           mkn::kul::hash::map::S2S& cVal, bool const pub = false) {
+    auto const& compilers = maiken::Compilers::INSTANCE().keys();
+    for (auto const& e : at(n) | yaml::Extract{key} | yaml::Entries{} | yaml::When{for_os}) {
+      auto const& k = e.value.key;
+      auto const left = k.find('_') == std::string::npos ? k : k.substr(k.find('_') + 1);
+      std::string ifArg;
+      for (auto const& s : mkn::kul::cli::asArgs(e.value.value.Scalar()))
+        ifArg += Properties::RESOLVE(*this, s) + " ";
+      if (std::find(compilers.begin(), compilers.end(), left) != compilers.end()) {
+        if (pub)
+          addPublicArg(left, ifArg);
+        else
+          cVal[left] = cVal[left] + ifArg;
+        continue;
+      }
+      bool const applies = (lang.empty() && left == STR_BIN) || (!main_ && left == STR_LIB) ||
+                           (m == compiler::Mode::SHAR && left == STR_SHARED) ||
+                           (m == compiler::Mode::STAT && left == STR_STATIC) || left == os;
+      if (!applies) continue;
+      if (pub)
+        addPublicArg(ifArg);
+      else
+        var += ifArg;
+    }
+  };
+  auto const if_lines = [&](YAML::Node const& n, std::string const& key, auto const add) {
+    try {
+      for (auto const& o : at(n) | yaml::Extract{key} | yaml::Entries{} | yaml::When{is_os} |
+                               yaml::Values{} | yaml::Lines{})
+        (this->*add)(o.value);
+    } catch (mkn::kul::StringException const&) {
+      KEXIT(1, key + " contains invalid bool value\n" + project().dir().path());
+    }
+  };
+
   for (auto const& n : profileNodes()) {
     if (inst.path().empty() && n[STR_INSTALL]) {
       inst = mkn::kul::Dir(Properties::RESOLVE(*this, n[STR_INSTALL].Scalar()));
@@ -279,74 +328,14 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
         KEXIT(1, "install tag is not a valid directory\n" + project().dir().path());
       inst = mkn::kul::Dir(inst.real());
     }
-
-    // pub: each matching value is a public argument unit, see addPublicArg
-    auto ifArgOrLnk = [&](auto const& n, auto const& nName, std::string& var,
-                          mkn::kul::hash::map::S2S& cVal, bool const pub = false) {
-      if (n[nName])
-        for (YAML::const_iterator it = n[nName].begin(); it != n[nName].end(); ++it) {
-          std::string left(it->first.Scalar());
-          if (left.find("_") != std::string::npos) {
-            if (left.substr(0, left.find("_")) == MKN_KUL_STR(MKN_KUL_OS))
-              left = left.substr(left.find("_") + 1);
-            else
-              continue;
-          }
-
-          std::stringstream ifArg_ss;
-          for (auto const& s : mkn::kul::cli::asArgs(it->second.Scalar()))
-            ifArg_ss << Properties::RESOLVE(*this, s) << " ";
-          auto ifArg = ifArg_ss.str();
-
-          bool isCVal = 0;
-          for (auto const& s : maiken::Compilers::INSTANCE().keys()) {
-            isCVal = (left == s);
-            if (isCVal) break;
-          }
-          if (isCVal) {
-            if (pub)
-              addPublicArg(left, ifArg);
-            else
-              cVal[left] = cVal[left] + ifArg;
-            continue;
-          }
-          auto trues = {lang.empty() && left == STR_BIN, !main_ && left == STR_LIB,
-                        m == compiler::Mode::SHAR && left == STR_SHARED,
-                        m == compiler::Mode::STAT && left == STR_STATIC,
-                        left == MKN_KUL_STR(MKN_KUL_OS)};
-
-          if (!std::any_of(trues.begin(), trues.end(), [](bool b) { return b; })) continue;
-          if (pub)
-            addPublicArg(ifArg);
-          else
-            var += ifArg;
-        }
-    };
-
-    ifArgOrLnk(n, STR_IF_ARG, arg, cArg);
-    if (n[STR_PUB_ARG] && n[STR_PUB_ARG].IsMap())  // keyed as if_arg
-      ifArgOrLnk(n, STR_PUB_ARG, arg, cArg, true);
-    ifArgOrLnk(n, STR_IF_LNK, lnk, cLnk);
-
-    auto if_inc_src = [&](auto const& node, auto str, auto fn) {
-      try {
-        if (node[str])
-          for (auto it = node[str].begin(); it != node[str].end(); ++it)
-            if (it->first.Scalar() == MKN_KUL_STR(MKN_KUL_OS))
-              for (auto const& s : mkn::kul::String::LINES(it->second.Scalar())) (this->*fn)(s);
-      } catch (mkn::kul::StringException const&) {
-        KEXIT(1, std::string(str) + " contains invalid bool value\n" + project().dir().path());
-      }
-    };
-
-    if_inc_src(n, STR_IF_INC, &maiken::Application::addIncludeLine);
-    if_inc_src(n, STR_IF_SRC, &maiken::Application::addSourceLine);
-
-    if (n[STR_IF_LIB])
-      for (YAML::const_iterator it = n[STR_IF_LIB].begin(); it != n[STR_IF_LIB].end(); ++it)
-        if (it->first.Scalar() == MKN_KUL_STR(MKN_KUL_OS))
-          for (auto const& s : mkn::kul::String::SPLIT(it->second.Scalar(), ' '))
-            if (s.size()) libs.push_back(Properties::RESOLVE(*this, s));
+    if_args(n, STR_IF_ARG, arg, cArg);
+    if_args(n, STR_PUB_ARG, arg, cArg, true);  // keyed as if_arg; a scalar pub_arg has no entries
+    if_args(n, STR_IF_LNK, lnk, cLnk);
+    if_lines(n, STR_IF_INC, &maiken::Application::addIncludeLine);
+    if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
+    for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
+                             yaml::Values{} | yaml::Lines{} | yaml::Args{} | Resolve{})
+      libs.push_back(o.value);
   }
 
   {
