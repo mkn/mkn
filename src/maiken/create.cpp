@@ -577,7 +577,7 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     };
     for (auto a : apps) {
       print_srcs(a);
-      for (auto app = a->deps.rbegin(); app != a->deps.rend(); ++app) print_srcs((*app));
+      for (auto const* app : a->dependencyWalk(Application::Walk::bottom_up)) print_srcs(app);
     }
     KEXIT(0, "");
   }

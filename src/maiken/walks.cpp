@@ -52,3 +52,11 @@ mkn::kul::Generator<YAML::Node> maiken::Application::profileNodes() const {
        mkn::kul::yaml::chain(nodes, p.empty() ? root[STR_NAME].Scalar() : p, STR_NAME, parent))
     co_yield n;
 }
+
+mkn::kul::Generator<maiken::Application*> maiken::Application::dependencyWalk(
+    Walk const walk) const {
+  if (walk == Walk::top_down)
+    for (auto* const dep : deps) co_yield dep;
+  else
+    for (auto dep = deps.rbegin(); dep != deps.rend(); ++dep) co_yield *dep;
+}

@@ -273,6 +273,10 @@ class MKN_KUL_PUBLISH Application : public Constants {
   mkn::kul::Generator<YAML::Node> profileNodes() const;
   maiken::Project const& project() const { return proj; }
   std::vector<Application*> const& dependencies() const { return deps; }
+  // the dependencies, each once: their own first (build order) or this one's first. Direct ones
+  //  only until buildDepVec, every one after (DepGrapher)
+  enum class Walk { bottom_up, top_down };
+  mkn::kul::Generator<Application*> dependencyWalk(Walk const walk) const;
   std::vector<Application*> const& revendencies() const { return rdeps; }
   std::vector<Application*> const& moduleDependencies() const { return modDeps; }
   std::vector<std::shared_ptr<ModuleLoader>> const& modules() const { return mods; }
@@ -486,8 +490,8 @@ class ModuleMinimiser {
   static mkn::kul::hash::map::S2T<maiken::Application*> modules(maiken::Application& app) {
     mkn::kul::hash::map::S2T<maiken::Application*> apps;
     add(app.moduleDependencies(), apps);
-    for (auto dep = app.dependencies().rbegin(); dep != app.dependencies().rend(); ++dep)
-      add((*dep)->moduleDependencies(), apps);
+    for (auto const* dep : app.dependencyWalk(Application::Walk::bottom_up))
+      add(dep->moduleDependencies(), apps);
     return apps;
   }
 };

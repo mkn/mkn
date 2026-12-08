@@ -175,41 +175,39 @@ void maiken::Application::buildDepVecRec(
   }
 }
 
+namespace {
+template <typename T>
+bool add_missing(std::vector<T>& to, T const& v) {
+  if (std::find(to.begin(), to.end(), v) != to.end()) return false;
+  to.push_back(v);
+  return true;
+}
+}  // namespace
+
+// a dependency's public includes and library paths: its own and those it took from its own
 void maiken::Application::populateMapsFromDependencies() KTHROW(mkn::kul::Exception) {
-  for (auto depP = dependencies().rbegin(); depP != dependencies().rend(); ++depP) {
-    auto const& dep(**depP);
-
-    for (auto const& s : dep.includes())
-      if (s.second && std::find(includes().begin(), includes().end(), s) == includes().end())
-        incs.emplace_back(s.first, true);
-
-    for (std::string const& s : dep.libraryPaths())
-      if (std::find(libraryPaths().begin(), libraryPaths().end(), s) == libraryPaths().end())
-        paths.push_back(s);
+  for (auto const* dep : dependencyWalk(Walk::bottom_up)) {
+    for (auto const& inc : dep->includes())
+      if (inc.second) add_missing(incs, inc);
+    for (auto const& path : dep->libraryPaths()) add_missing(paths, path);
   }
 }
 
 std::string maiken::Application::compileArg() const {
   std::string out = arg;
-  std::vector<std::string> units = pubArgs;
-  for (auto const* dep : dependencies())
+  auto units = pubArgs;
+  for (auto const* dep : dependencyWalk(Walk::top_down))
     for (auto const& unit : dep->publicArgs())
-      if (std::find(units.begin(), units.end(), unit) == units.end()) {
-        units.emplace_back(unit);
-        out += unit;
-      }
+      if (add_missing(units, unit)) out += unit;
   return out;
 }
 
 mkn::kul::hash::map::S2S maiken::Application::compilerArgs() const {
   auto out = cArg;
   auto units = cPubArgs;
-  for (auto const* dep : dependencies())
+  for (auto const* dep : dependencyWalk(Walk::top_down))
     for (auto const& [compiler, dep_units] : dep->publicCompilerArgs())
       for (auto const& unit : dep_units)
-        if (auto& seen = units[compiler]; std::find(seen.begin(), seen.end(), unit) == seen.end()) {
-          seen.emplace_back(unit);
-          out[compiler] += unit;
-        }
+        if (add_missing(units[compiler], unit)) out[compiler] += unit;
   return out;
 }

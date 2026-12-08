@@ -83,9 +83,9 @@ void maiken::Application::pack() KTHROW(mkn::kul::Exception) {
     for (auto const& f : v) f.cp(main_ ? bin : lib);
   }
 
-  for (auto app = this->deps.rbegin(); app != this->deps.rend(); ++app)
-    if (!(*app)->srcs.empty()) {
-      auto& a = **app;
+  for (auto const* app : dependencyWalk(Walk::bottom_up))
+    if (!app->srcs.empty()) {
+      auto const& a = *app;
       mkn::kul::Dir outD(a.inst ? a.inst.real() : a.buildDir());
       std::string n = a.project().root()[STR_NAME].Scalar();
       if (!LibFinder::findAdd(a.baseLibFilename(), outD, lib))
