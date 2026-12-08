@@ -377,7 +377,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   // "-vv": compile time configuration of this binary
   static std::string BUILD_CONFIG();
 
-  static mkn::kul::env::Var PARSE_ENV_NODE(YAML::Node const&, Application const&);
+  static mkn::kul::env::Var PARSE_ENV_ENTRY(schema::EnvEntry const&, Application const&);
   static mkn::kul::env::Var PARSE_PROFILE_NAME(YAML::Node const&, Application* = nullptr);
 
   static std::string hash(std::string in) {

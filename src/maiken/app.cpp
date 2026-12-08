@@ -83,7 +83,7 @@ maiken::Application* maiken::Applications::getOrNullptr(std::string const& proje
   return app;
 }
 
-mkn::kul::env::Var maiken::Application::PARSE_ENV_NODE(YAML::Node const& n,
-                                                       Application const& app) {
-  return maiken::PARSE_ENV_NODE(n, app, app.project().file());
+mkn::kul::env::Var maiken::Application::PARSE_ENV_ENTRY(schema::EnvEntry const& entry,
+                                                        Application const& app) {
+  return maiken::PARSE_ENV_ENTRY(entry, app);
 }

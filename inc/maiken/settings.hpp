@@ -36,6 +36,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/yaml.hpp"
 #include "mkn/kul/except.hpp"
 #include "maiken/defs.hpp"
+#include "maiken/schema.hpp"
 #include "mkn/kul/map.hpp"
 #include "mkn/kul/lang/compiler.hpp"
 #include "yaml-cpp/yaml.h"
@@ -121,7 +122,7 @@ class Settings : public mkn::kul::yaml::File, public Constants {
   static mkn::kul::File RESOLVE(std::string const& s, Settings const* settings = nullptr)
       KTHROW(SettingsException);
   static void POST_CONSTRUCT(Settings* settings = nullptr);
-  static mkn::kul::env::Var PARSE_ENV_NODE(YAML::Node const&, Settings const&);
+  static mkn::kul::env::Var PARSE_ENV_ENTRY(schema::EnvEntry const&, Settings const&);
   static mkn::kul::File userDefault() {
     return mkn::kul::File("settings.yaml", mkn::kul::Dir(mkn::kul::user::home("maiken").string()));
   }

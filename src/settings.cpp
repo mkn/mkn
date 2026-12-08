@@ -183,8 +183,8 @@ maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml:
     //  chain up; this file's own in POST_CONSTRUCT
     std::vector<Settings*> files;
     preorder(files);
-    std::vector<std::vector<YAML::Node>> envs;
-    for (auto const* f : files) envs.push_back(ENV_ENTRIES(f->root()[STR_ENV]));
+    std::vector<std::vector<schema::EnvEntry>> envs;
+    for (auto const* f : files) envs.push_back(ENV_ENTRIES(f->root()[STR_ENV], f->file()));
     auto used = ENV_USED(envs);
     for (std::size_t i = 0; i < files.size(); ++i) files[i]->envUsed = std::move(used[i]);
     for (auto it = files.rbegin(); it != files.rend(); ++it)
@@ -290,15 +290,16 @@ void maiken::Settings::SET(std::string const& s) {
   instance = std::make_unique<Settings>(mkn::kul::yaml::File::CREATE<Settings>(file.real()));
 }
 
-mkn::kul::env::Var maiken::Settings::PARSE_ENV_NODE(YAML::Node const& n, Settings const& settings) {
-  return maiken::PARSE_ENV_NODE(n, settings, "settings file");
+mkn::kul::env::Var maiken::Settings::PARSE_ENV_ENTRY(schema::EnvEntry const& entry,
+                                                     Settings const& settings) {
+  return maiken::PARSE_ENV_ENTRY(entry, settings);
 }
 
 void maiken::Settings::applyEnv() const {
-  auto const entries = ENV_ENTRIES(root()[STR_ENV]);
+  auto const entries = ENV_ENTRIES(root()[STR_ENV], file());
   for (std::size_t i = 0; i < entries.size(); ++i)
     if (envUsed.empty() || envUsed[i]) {
-      auto const ev = PARSE_ENV_NODE(entries[i], *this);
+      auto const ev = PARSE_ENV_ENTRY(entries[i], *this);
       mkn::kul::env::SET(ev.name(), ev.toString().c_str());
     }
 }
@@ -316,7 +317,7 @@ void maiken::Settings::POST_CONSTRUCT(Settings* settings_ptr) {
       mkn::kul::env::SET(name.c_str(), value ? value->c_str() : nullptr);
   else {
     settings.envBefore.emplace();
-    for (auto const& entry : ENV_ENTRIES(settings.root()[STR_ENV])) {
+    for (auto const& entry : ENV_ENTRIES(settings.root()[STR_ENV], settings.file())) {
       auto const name = ENV_NAME(entry);
       settings.envBefore->emplace_back(
           name, mkn::kul::env::EXISTS(name.c_str())

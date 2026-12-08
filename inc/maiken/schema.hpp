@@ -74,6 +74,10 @@ struct Env {
   static auto fields(auto& self);
 };
 
+// an env: entry: a map, or NAME=value; env: lines, or a list of entries
+using EnvEntry = std::variant<Env, std::string>;
+using EnvList = std::variant<std::vector<EnvEntry>, std::vector<std::string>>;
+
 struct Src {  // src: as a map
   text paths = {}, files = {}, skip = {};
 
@@ -87,8 +91,7 @@ struct Keys {
   std::optional<std::variant<Src, std::string>> src = {};
   std::optional<std::variant<dao::entries<std::string>, std::string>> pub_arg =
       {};  // a map: if_arg's
-  std::optional<std::variant<std::vector<std::variant<Env, std::string>>, std::vector<std::string>>>
-      env = {};
+  std::optional<EnvList> env = {};
   std::optional<list_of<Dep>> dep = {};
   std::optional<list_of<Mod>> mod = {};
   dao::entries<list_of<Dep>> if_dep = {};  // keyed by OS

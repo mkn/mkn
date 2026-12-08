@@ -140,9 +140,9 @@ void maiken::Application::populateMaps() KTHROW(mkn::kul::Exception) {
   using namespace mkn::kul::yaml;
   auto const nodes = [this] { return profileNodes() | From<Application const*>{this}; };
 
-  for (auto const& n : profileNodes())
-    for (auto const& entry : ENV_ENTRIES(n[STR_ENV]))
-      evs.emplace_back(PARSE_ENV_NODE(entry, *this));
+  for (auto const* keys : profileKeys())
+    for (auto const& entry : ENV_ENTRIES(keys->env))
+      evs.emplace_back(PARSE_ENV_ENTRY(entry, *this));
 
   for (auto const& o : nodes() | Extract{STR_ARG} | Lines{} | Resolve{}) arg += o.value + " ";
   for (auto const& o :
