@@ -24,6 +24,9 @@ env:
   REF: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || '' }}
   PUBLISH: ${{ github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref == 'latest' }}
   BASE: ${{ github.base_ref }}
+  # TEMPORARY, remove before merging: mkn.kul's PR branch (mkn/mkn.kul#166), for the bootstrap
+  #  (res/ci/*.sh) and master's pins
+  MKN_KUL_GIT: dao
 
 jobs:
   pins:
@@ -48,7 +51,8 @@ jobs:
           fi
         fi
         if [ "$BASE" = master ]; then  # master's CI builds master's dependencies
-          pins=$(yq '.property // {} | keys | .[] | select(. == "*.version")' mkn.yaml | sed 's/$/=master/' | paste -sd, -)
+          pins=$(yq '.property // {} | keys | .[] | select(. == "*.version")' mkn.yaml | sed 's/$/=master/' |
+            sed "s/^mkn\.kul\.version=master$/mkn.kul.version=${MKN_KUL_GIT:-master}/" | paste -sd, -)
           echo "pins=$pins" | tee -a "$GITHUB_OUTPUT"
           exit 0
         fi
@@ -159,7 +163,7 @@ jobs:
       with:
         ref: ${{ env.REF }}
     - run: |
-        docker run --rm -e PINS -e BIN -e KLOG=3 -e MKN_GCC_PREFERRED=1 -v "$PWD:/w" -w /w \
+        docker run --rm -e PINS -e BIN -e KLOG=3 -e MKN_KUL_GIT -e MKN_GCC_PREFERRED=1 -v "$PWD:/w" -w /w \
           alpine:latest sh -euc '
           apk add --no-cache bash g++ git linux-headers make
           git config --global --add safe.directory "*"
