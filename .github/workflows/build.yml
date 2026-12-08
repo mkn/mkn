@@ -170,6 +170,6 @@ jobs:
         ./res/ci/nixish_setup.sh && make nix
         sudo cp mkn /usr/bin
         python3 -m pip install -r test/github/requirements.txt
-        mkn clean build -p github -dtOa "-fPIC -std=c++20"
+        mkn clean build -p github -dtOa "-fPIC -std=c++20" -P "$MKN_VERSIONS"
         ./test/github/test_github_api.sh
 
