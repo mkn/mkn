@@ -131,7 +131,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void buildTest(mkn::kul::hash::set::String const& objects) KTHROW(mkn::kul::Exception);
   void checkErrors(CompilerProcessCapture const& cpc) KTHROW(mkn::kul::Exception);
 
-  void populateMaps(YAML::Node const& n) KTHROW(mkn::kul::Exception);
+  void populateMaps() KTHROW(mkn::kul::Exception);
 
   void preSetupValidation() KTHROW(Exception);
   void postSetupValidation() KTHROW(Exception);

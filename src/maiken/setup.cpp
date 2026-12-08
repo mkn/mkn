@@ -31,6 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/dbg.hpp"
 #include "maiken/compiler/compilers.hpp"
 #include "maiken/app.hpp"
+#include "maiken/query.hpp"
 #include "maiken/scm.hpp"
 #include "maiken/regex.hpp"
 #include "maiken/property.hpp"
@@ -186,7 +187,6 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     }
 
     popDepOrMod(n, deps, STR_DEP, 0);
-    populateMaps(n);
 
     if (n[STR_IF_DEP] && n[STR_IF_DEP][MKN_KUL_STR(MKN_KUL_OS)]) {
       auto node = n[STR_IF_DEP][MKN_KUL_STR(MKN_KUL_OS)];
@@ -203,40 +203,32 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
 
   with_node[STR_DEP] = with_nodes;
   popDepOrMod(with_node, deps, STR_DEP, 0, 1);
+  populateMaps();
 
-  for (auto const* ptr : Settings::INSTANCE().chain())
-    if (auto const node = ptr->root()[STR_INC])
-      for (auto const& l : mkn::kul::String::LINES(node.Scalar()))
-        for (auto const& s : mkn::kul::cli::asArgs(l))
-          if (s.size()) {
-            mkn::kul::Dir d(Properties::RESOLVE(*ptr, s));  // the settings file's own, -X
-            if (d)
-              incs.push_back(std::make_pair(d.real(), false));
-            else
-              KEXIT(1, "include does not exist\n", d.path(), "\n", ptr->file());
-          }
-  for (auto const* ptr : Settings::INSTANCE().chain())
-    if (auto const node = ptr->root()[STR_PATH])
-      for (auto const& l : mkn::kul::String::LINES(node.Scalar()))
-        for (auto const& s : mkn::kul::cli::asArgs(l))
-          if (s.size()) {
-            mkn::kul::Dir d(Properties::RESOLVE(*ptr, s));  // the settings file's own, -X
-            if (d)
-              paths.push_back(d.real());
-            else
-              KEXIT(1, "library path does not exist\n", d.path(), "\n", ptr->file());
-          }
+  // the settings files' (resolved in each file: its own properties, -X)
+  namespace yaml = mkn::kul::yaml;
+  for (auto const& o :
+       settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | yaml::Args{} | Resolve{}) {
+    mkn::kul::Dir const d(o.value);
+    if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", o.origin->file());
+    incs.emplace_back(d.real(), false);
+  }
+  for (auto const& o :
+       settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{} | yaml::Args{} | Resolve{}) {
+    mkn::kul::Dir const d(o.value);
+    if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", o.origin->file());
+    paths.push_back(d.real());
+  }
 
   this->populateMapsFromDependencies();
   std::vector<std::string> fileStrings{STR_ARCHIVER, STR_COMPILER, STR_LINKER};
 
-  for (auto const* ptr : Settings::INSTANCE().chain())
-    if (ptr->root()[STR_FILE])
-      for (auto const& c : ptr->root()[STR_FILE])
-        for (auto const& s : fileStrings)
-          for (auto const& t : mkn::kul::String::SPLIT(c[STR_TYPE].Scalar(), ':'))
-            if (fs[t].count(s) == 0 && c[s])
-              fs[t].insert(s, Properties::RESOLVE(*ptr, c[s].Scalar()));
+  for (auto const& files : settings_roots() | yaml::Extract{STR_FILE})
+    for (auto const& c : files.value)
+      for (auto const& s : fileStrings)
+        for (auto const& t : mkn::kul::String::SPLIT(c[STR_TYPE].Scalar(), ':'))
+          if (fs[t].count(s) == 0 && c[s])
+            fs[t].insert(s, Properties::RESOLVE(*files.origin, c[s].Scalar()));
 
   if (fs.empty()) {
     for (auto const* ptr : Settings::INSTANCE().chain())

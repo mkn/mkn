@@ -36,6 +36,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/module.hpp"
 #include "maiken/project.hpp"
 #include "maiken/property.hpp"
+#include "maiken/query.hpp"
 #include "maiken/settings.hpp"
 #include "mkn/kul/cli.hpp"
 #include "mkn/kul/env.hpp"
@@ -134,47 +135,41 @@ mkn::kul::hash::set::String maiken::Application::inactiveMains() const {
   return iMs;
 }
 
-void maiken::Application::populateMaps(YAML::Node const& n) KTHROW(mkn::kul::Exception) {
-  for (auto const& entry : ENV_ENTRIES(n[STR_ENV])) evs.emplace_back(PARSE_ENV_NODE(entry, *this));
+// a profile's own keys, its node then each parent's: each value resolved where it was written
+void maiken::Application::populateMaps() KTHROW(mkn::kul::Exception) {
+  using namespace mkn::kul::yaml;
+  auto const nodes = [this] { return profileNodes() | From<Application const*>{this}; };
 
-  if (n[STR_ARG])
-    for (auto const& o : mkn::kul::String::LINES(n[STR_ARG].Scalar()))
-      arg += Properties::RESOLVE(*this, o) + " ";
-  if (n[STR_PUB_ARG] && n[STR_PUB_ARG].IsScalar())  // a map is if_arg's form, see setup()
-    for (auto const& o : mkn::kul::String::LINES(n[STR_PUB_ARG].Scalar()))
-      addPublicArg(Properties::RESOLVE(*this, o) + " ");
-  if (n[STR_LINK])
-    for (auto const& o : mkn::kul::String::LINES(n[STR_LINK].Scalar()))
-      lnk += Properties::RESOLVE(*this, o) + " ";
+  for (auto const& n : profileNodes())
+    for (auto const& entry : ENV_ENTRIES(n[STR_ENV]))
+      evs.emplace_back(PARSE_ENV_NODE(entry, *this));
+
+  for (auto const& o : nodes() | Extract{STR_ARG} | Lines{} | Resolve{}) arg += o.value + " ";
+  for (auto const& o :
+       nodes() | Extract{STR_PUB_ARG} | Lines{} | Resolve{})  // a map: if_arg's form
+    addPublicArg(o.value + " ");
+  for (auto const& o : nodes() | Extract{STR_LINK} | Lines{} | Resolve{}) lnk += o.value + " ";
   try {
-    if (n[STR_INC])
-      for (auto const& o : mkn::kul::String::LINES(n[STR_INC].Scalar())) addIncludeLine(o);
+    for (auto const& o : nodes() | Extract{STR_INC} | Lines{}) addIncludeLine(o.value);
   } catch (mkn::kul::StringException const&) {
     KEXIT(1, "include contains invalid bool value\n" + project().dir().path());
   }
   try {
-    if (n[STR_SRC] && n[STR_SRC].IsMap())
-      addSourceMap(n[STR_SRC]);
-    else if (n[STR_SRC])
-      for (auto const& o : mkn::kul::String::LINES(n[STR_SRC].Scalar())) addSourceLine(o);
+    for (auto const& src : nodes() | Extract{STR_SRC})
+      if (src.value.IsMap())
+        addSourceMap(src.value);
+      else if (src.value.IsScalar())
+        for (auto const& o : mkn::kul::String::LINES(src.value.Scalar())) addSourceLine(o);
   } catch (mkn::kul::StringException const&) {
     KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
   }
-  if (n[STR_PATH])
-    for (auto const& s : mkn::kul::String::SPLIT(n[STR_PATH].Scalar(), ' '))
-      if (s.size()) {
-        mkn::kul::Dir d(Properties::RESOLVE(*this, s));
-        if (d)
-          paths.push_back(d.real());
-        else
-          KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
-      }
-
-  if (n[STR_LIB])
-    for (auto const& s : mkn::kul::String::SPLIT(n[STR_LIB].Scalar(), ' '))
-      if (s.size())
-        for (auto const& S : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, s), ' '))
-          if (S.size()) libs.push_back(S);
+  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{} | Args{} | Resolve{}) {
+    mkn::kul::Dir const d(o.value);
+    if (!d) KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
+    paths.push_back(d.real());
+  }
+  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{} | Args{} | Resolve{})
+    for (auto const& lib : mkn::kul::cli::asArgs(o.value)) libs.push_back(lib);
 
   for (std::string const& s : libraryPaths())
     if (!mkn::kul::Dir(s).is())
