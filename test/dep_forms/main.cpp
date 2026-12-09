@@ -1,10 +1,10 @@
 #include "a.hpp"
 #include "b.hpp"
 
-#include <cstdio>
+#include <stdio.h>
 
 #ifndef FROM_A
 #error a.s pub_arg missing
 #endif
 
-int main() { std::printf("%d\n", a() + b() - 39); }
+int main() { printf("%d\n", a() + b() - 39); }
