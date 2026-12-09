@@ -323,6 +323,28 @@ CASES = [
 ]
 
 
+def real(name, project, args, has):
+    """a real build and run of test/<project>, in a copy"""
+    return dict(name=name, cwd=os.path.join(TEST, project), args=args, ok=True, has=has, lacks=(),
+                copy=True)
+
+
+# a dependency b (depending on a: a's public argument and include reach the binary) in each of
+#  its forms, then env:'s forms
+CASES += [
+    *[real(f"dep_forms {p}", "dep_forms", ["clean", "build", "run", "-dp", p, *extra], ["42"])
+      for p, extra in [("maps", []), ("lines", []), ("if_maps", []), ("if_lines", []),
+                       ("with", ["-w", "b&b"])]],
+    real("env_forms", "env_forms", ["clean", "build", "run", "-p", "exe"],
+         ["line_fromprop a=b map"]),
+]
+if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
+    CASES += [
+        real("if_keys", "if_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        real("property_keys", "property_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+    ]
+
+
 def run(mkn, case):
     """has/lacks/once look at stdout and stderr together; "stdout", when given, is all of stdout"""
     separate = "stdout" in case
