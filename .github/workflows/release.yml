@@ -24,9 +24,6 @@ env:
   REF: ${{ github.event.action == 'closed' && github.event.pull_request.merge_commit_sha || '' }}
   PUBLISH: ${{ github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref == 'latest' }}
   BASE: ${{ github.base_ref }}
-  # TEMPORARY, remove before merging: mkn.kul's PR branch (mkn/mkn.kul#166), for the bootstrap
-  #  (res/ci/*.sh) and master's pins
-  MKN_KUL_GIT: dao
 
 jobs:
   pins:

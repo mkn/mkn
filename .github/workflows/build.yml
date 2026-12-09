@@ -13,9 +13,7 @@ env:
   MKN_WITH_BIN: 0  # dependencies built from source
   # every dependency version: master's on master (PRs into it), else latest (the defaults, -P "" is
   #  an error); mkn ... -P "$MKN_VERSIONS", res/ci/build.py adds it
-  # TEMPORARY, back to {0} and master before merging: mkn.kul's PR branch (mkn/mkn.kul#166)
-  MKN_KUL_GIT: dao  # the mkn.kul branch the bootstrap builds with (res/ci/*.sh), master by default
-  MKN_VERSIONS: ${{ format('mkn.kul.version=dao,parse.yaml.version={0},mkn.mod.version={0},mkn.ram.version={0},clang.format.version={0},cpp.iwyu.version={0}', github.base_ref == 'master' && 'master' || 'latest') }}
+  MKN_VERSIONS: ${{ format('mkn.kul.version={0},parse.yaml.version={0},mkn.mod.version={0},mkn.ram.version={0},clang.format.version={0},cpp.iwyu.version={0}', github.base_ref == 'master' && 'master' || 'latest') }}
 
 jobs:
   ubuntu:
