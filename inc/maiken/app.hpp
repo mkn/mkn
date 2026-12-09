@@ -157,6 +157,20 @@ class MKN_KUL_PUBLISH Application : public Constants {
       KTHROW(mkn::kul::scm::Exception);
 
   void setup() KTHROW(mkn::kul::Exception);
+  // setup's steps, in its order
+  void setupScm() KTHROW(mkn::kul::Exception);
+  void setupBuildDir();
+  void getIfMissing(schema::Dep const& spec, bool const mod);
+#if MKN_WITH_MKN_MOD
+  void resolveModules() KTHROW(mkn::kul::Exception);
+#endif
+  void resolveDependencies() KTHROW(mkn::kul::Exception);
+  void addSettingsPaths() KTHROW(mkn::kul::Exception);
+  void resolveFileTypes() KTHROW(mkn::kul::Exception);
+  void resolveTargets() KTHROW(mkn::kul::Exception);
+  void resolveInstall() KTHROW(mkn::kul::Exception);
+  void applyConditionals() KTHROW(mkn::kul::Exception);
+  void resolveTests();
   void setSuper();
   void showConfig(bool force = 0);
   void showTree() const;

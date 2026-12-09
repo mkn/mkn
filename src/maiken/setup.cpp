@@ -87,6 +87,28 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   if (su) return;
   su = 1;
 
+  setupScm();
+  this->resolveProperties();
+  this->preSetupValidation();
+  setupBuildDir();
+  sub_initializer(*this);
+#if MKN_WITH_MKN_MOD
+  resolveModules();
+#endif
+  resolveDependencies();
+  populateMaps();
+  addSettingsPaths();
+  this->populateMapsFromDependencies();
+  resolveFileTypes();
+  this->postSetupValidation();
+  resolveTargets();
+  resolveInstall();
+  applyConditionals();
+  resolveTests();
+}
+
+// scm: (else the project's name) and super:, after -u / -U updated the project
+void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
   if (scr.empty() && project().schema().scm)
     scr = Properties::RESOLVE(*this, *project().schema().scm);
   if (AppVars::INSTANCE().update() || AppVars::INSTANCE().fupdate()) {
@@ -95,24 +117,31 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   }
   setSuper();
   if (scr.empty()) scr = project().schema().name;
+}
 
-  this->resolveProperties();
-  this->preSetupValidation();
+// bin/<profile>, bin/build without one, bin/<-N>
+void maiken::Application::setupBuildDir() {
   std::string buildD = mkn::kul::Dir::JOIN(STR_BIN, p);
   if (p.empty()) buildD = mkn::kul::Dir::JOIN(STR_BIN, STR_BUILD);
   if (ro && AppVars::INSTANCE().nameOverride().size())  // -N
     buildD = mkn::kul::Dir::JOIN(STR_BIN, AppVars::INSTANCE().nameOverride());
   this->bd = mkn::kul::Dir(project().dir().join(buildD));
-  sub_initializer(*this);
+}
 
-  auto getIfMissing = [&](schema::Dep const& spec, bool const mod) {
-    mkn::kul::os::PushDir pushd(mkn::kul::env::CWD());
-    mkn::kul::Dir projectDir(resolveDepOrModDirectory(spec, mod));
-    if (!projectDir.is()) loadDepOrMod(spec, projectDir, mod);
-  };
-  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+// a dependency or module fetched where it is missing
+void maiken::Application::getIfMissing(schema::Dep const& spec, bool const mod) {
+  mkn::kul::os::PushDir pushd(mkn::kul::env::CWD());
+  mkn::kul::Dir projectDir(resolveDepOrModDirectory(spec, mod));
+  if (!projectDir.is()) loadDepOrMod(spec, projectDir, mod);
+}
 
 #if MKN_WITH_MKN_MOD
+// -m, then each profile's mod: and if_mod:, each module's own dependencies resolved
+void maiken::Application::resolveModules() KTHROW(mkn::kul::Exception) {
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+  auto const getIfMissing = [this](schema::Dep const& spec, bool const mod) {
+    this->getIfMissing(spec, mod);
+  };
   std::vector<schema::Mod> mod_specs;  // given as lines: -m, mod: lines
   if (this->ro) modArgs(AppVars::INSTANCE().mods(), mod_specs, getIfMissing);
   auto const mods = [&](schema::list_of<schema::Mod> const& list) {
@@ -138,8 +167,15 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     }
     AppVars::INSTANCE().dependencyLevel(depLevel);
   }
+}
 #endif
 
+// -w, then each profile's with:, dep: (and self:) and if_dep:
+void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+  auto const getIfMissing = [this](schema::Dep const& spec, bool const mod) {
+    this->getIfMissing(spec, mod);
+  };
   std::vector<schema::Mod> with_specs;  // given as lines: -w, with:, dep: lines
   if (this->ro) withArgs(AppVars::INSTANCE().with(), with_specs, getIfMissing, 0);
   // a dep: list's maps, each fetched if missing; its lines to with_specs
@@ -166,9 +202,10 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
       if (key == os) popDepOrMod(dep_maps(list), deps, 0);
   }
   popDepOrMod(with_specs, deps, 0, 1);
-  populateMaps();
+}
 
-  // the settings files' (resolved in each file: its own properties, -X)
+// the settings files' inc: and path: (resolved in each file: its own properties, -X)
+void maiken::Application::addSettingsPaths() KTHROW(mkn::kul::Exception) {
   namespace yaml = mkn::kul::yaml;
   for (auto const& o :
        settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | yaml::Args{} | Resolve{}) {
@@ -182,9 +219,10 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", o.origin->file());
     paths.push_back(d.real());
   }
+}
 
-  this->populateMapsFromDependencies();
-  // each file type's tools, the first file of the chain giving one first
+// each file type's tools, the first file of the chain giving one first
+void maiken::Application::resolveFileTypes() KTHROW(mkn::kul::Exception) {
   for (auto const* settings : Settings::INSTANCE().chain())
     for (auto const& file : settings->schema().file) {
       auto const add = [&](std::string const& key, std::string const& tool) {
@@ -201,11 +239,11 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
       KOUT(NON) << "No file tag in Settings file: " << ptr->file();
     KEXIT(1, "No file types found, review settings.yaml files shown above");
   }
+}
 
-  this->postSetupValidation();
+// mode, out, main, test and lang: each the profile's own, else the nearest parent's
+void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
   bool nm = 1;
-
-  // each the profile's own, else the nearest parent's
   for (auto const* keys : profileKeys()) {
     if (keys->mode && nm) {
       this->mode(compiler::mode_from(*keys->mode));
@@ -233,12 +271,30 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   // a dependency that may be prebuilt is static unless a mode is stated, before if_arg / pub_arg
   //  keyed static: or shared: are read so its headers match the binary, e.g. no dllimport
   if (!ro && (!ms || m == compiler::Mode::NONE) && wantsPrebuilt()) m = compiler::Mode::STAT;
+}
 
+// -i, else the first install: of the profile and its parents
+void maiken::Application::resolveInstall() KTHROW(mkn::kul::Exception) {
   if (ro && AppVars::INSTANCE().installOverride().size()) {  // -i, supercedes the install tag
     inst = mkn::kul::Dir(AppVars::INSTANCE().installOverride());
     if (!inst && !inst.mk()) KEXIT(1, "-i/--install is not a valid directory: " + inst.path());
     inst = mkn::kul::Dir(inst.real());
   }
+  if (inst.path().empty())
+    for (auto const* keys : profileKeys())
+      if (keys->install) {
+        inst = mkn::kul::Dir(Properties::RESOLVE(*this, *keys->install));
+        if (!inst && !inst.mk())
+          KEXIT(1, "install tag is not a valid directory\n" + project().dir().path());
+        inst = mkn::kul::Dir(inst.real());
+        break;
+      }
+}
+
+// if_arg, if_link, a map pub_arg, if_inc, if_src and if_lib: the entries for this build
+void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
+  namespace yaml = mkn::kul::yaml;
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
   // keys of if_arg, if_link and a map pub_arg: [<os>_]<bin, lib, shared, static, an os or a
   //  compiler>, another os's skipped; of if_inc, if_src and if_lib: an os
   auto const is_os = [&](std::string const& key) { return key == os; };
@@ -287,16 +343,6 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     }
   };
 
-  if (inst.path().empty())
-    for (auto const* keys : profileKeys())
-      if (keys->install) {
-        inst = mkn::kul::Dir(Properties::RESOLVE(*this, *keys->install));
-        if (!inst && !inst.mk())
-          KEXIT(1, "install tag is not a valid directory\n" + project().dir().path());
-        inst = mkn::kul::Dir(inst.real());
-        break;
-      }
-
   for (auto const& n : profileNodes()) {
     if_args(n, STR_IF_ARG, arg, cArg);
     if_args(n, STR_PUB_ARG, arg, cArg, true);  // keyed as if_arg; a scalar pub_arg has no entries
@@ -307,7 +353,10 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
                              yaml::Values{} | yaml::Lines{} | yaml::Args{} | Resolve{})
       libs.push_back(o.value);
   }
+}
 
+// test: files: those of a known type built to bin/<profile>/test, the rest as given
+void maiken::Application::resolveTests() {
   {
     mkn::kul::hash::map::S2S n_tests;
     mkn::kul::Dir testsD(buildDir().join("test"));
