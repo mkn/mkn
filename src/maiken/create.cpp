@@ -607,6 +607,15 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
       auto post = std::make_unique<maiken::dist::Post>(
           maiken::dist::RemoteCommandManager::INST().build_setup_query(*apps[0], args));
       post->send(host);
+      YAML::Node reply;
+      try {  // the body as sent: up to a NUL the transport may leave after it
+        reply = YAML::Load(post->body().substr(0, post->body().find('\0')));
+      } catch (std::exception const&) {
+        KEXIT(1, "node ", host.host(), " sent an unreadable reply:\n", post->body());
+      }
+      if (reply["status"] && reply["status"].as<int>())
+        KEXIT(1, "node ", host.host(), " refused the build: ",
+              reply["message"] ? reply["message"].as<std::string>() : std::string{});
     };
     mkn::kul::ThreadPool<> ctp(threads);
     std::exception_ptr exp;
