@@ -32,6 +32,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/dbg.hpp"
 #include "mkn/kul/io.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
 #include "maiken/scm.hpp"
 #include "maiken/property.hpp"
 #include "maiken/defs.hpp"
@@ -56,108 +57,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-void maiken::Application::loadDepOrMod(schema::Dep const& spec, mkn::kul::Dir const& depOrMod,
-                                       bool module) KTHROW(mkn::kul::Exception) {
-  MKN_KUL_DBG_FUNC_ENTER;
-
-  std::string const type = module ? "mod" : "dep";
-
-  KOUT(NON) << MKN_PROJECT_NOT_FOUND << depOrMod;
-#ifdef MKN_DISABLE_SCM
-  KEXIT(1, "dep does not exist and remote retrieval is disabled - path: " + depOrMod.path());
-#endif
-  if (!spec.scm && !spec.name)
-    KEXIT(1,
-          "dep has no name or scm tag so cannot be resolved automatically from "
-          "remote repositories - path: " +
-              depOrMod.path());
-  mkn::kul::os::PushDir project_pushd(this->project().dir());
-  std::string const tscr(spec.scm ? Properties::RESOLVE(*this, *spec.scm) : *spec.name);
-  std::string const v(spec.version ? Properties::RESOLVE(*this, *spec.version) : "");
-  try {
-    KOUT(NON) << SCMGetter::GET(depOrMod, tscr, module)
-                     ->co(depOrMod.path(), SCMGetter::REPO(depOrMod, tscr, module), v);
-  } catch (mkn::kul::scm::Exception const& e) {
-    if (spec.name)
-      if (mkn::kul::File const version{".mkn/" + type + "/ver/" + *spec.name}) version.rm();
-
-    std::rethrow_exception(std::current_exception());
-  }
-  {
-    mkn::kul::os::PushDir dep_pushd(depOrMod);
-
-    if (MKN_REMOTE_EXEC) {
-#ifdef _WIN32
-      if (mkn::kul::File("mkn.bat").is() &&
-          mkn::kul::proc::Call("mkn.bat", AppVars::INSTANCE().envVars()).run())
-        KEXIT(1, "ERROR in " + depOrMod.path() + "/mkn.bat");
-#else
-      if (mkn::kul::File("mkn." + std::string(MKN_KUL_STR(MKN_KUL_OS)) + ".sh").is() &&
-          mkn::kul::proc::Call("./mkn." + std::string(MKN_KUL_STR(MKN_KUL_OS)) + ".sh",
-                               AppVars::INSTANCE().envVars())
-              .run())
-        KEXIT(1, "ERROR in " + depOrMod.path() + "/mkn." + std::string(MKN_KUL_STR(MKN_KUL_OS)) +
-                     ".sh");
-      else if (mkn::kul::File("mkn.sh").is() &&
-               mkn::kul::proc::Call("./mkn.sh", AppVars::INSTANCE().envVars()).run())
-        KEXIT(1, "ERROR in " + depOrMod.path() + "/mkn.sh");
-#endif
-    }
-  }
-}
-
-std::optional<std::string> get_cache_version(std::string const& name, std::string const& type) {
-  auto const cacheDirName = std::string{".mkn/"} + type + "/ver";
-  if (mkn::kul::File const verFile{name, cacheDirName})
-    return mkn::kul::io::Reader(verFile.full()).readLine();
-  return std::nullopt;
-}
-
-void write_cache_version(std::string const& name, std::string const& version,
-                         std::string const& type) {
-  auto const cacheDirName = std::string{".mkn/"} + type + "/ver";
-  mkn::kul::File const verFile{name, cacheDirName};
-  if (verFile) return;
-  verFile.dir().mk();
-  mkn::kul::io::Writer(verFile.full()) << version;
-}
-
-mkn::kul::Dir maiken::Application::resolveDepOrModDirectory(schema::Dep const& spec, bool module) {
-  MKN_KUL_DBG_FUNC_ENTER;
-
-  std::string const type = module ? "mod" : "dep";
-
-  std::string d;
-  if (spec.local)
-    d = Properties::RESOLVE(*this, *spec.local);
-  else {
-    std::string const depName(Properties::RESOLVE(*this, spec.name.value_or("")));
-    d = AppVars::INSTANCE().properkeys().at(module ? "MKN_MOD_REPO" : "MKN_REPO");
-    try {
-      auto resolveSCMBranch = [&]() -> std::string {
-        if (spec.version) return Properties::RESOLVE(*this, *spec.version);
-        if (auto app = Applications::INSTANCE().getOrNullptr(depName))
-          return app->project().dir().name();
-
-        if (auto const version = get_cache_version(depName, type)) return *version;
-
-        return Git::resolveSCMBranch(depName, type);
-      };
-
-      std::string version(resolveSCMBranch());
-      if (MKN_REP_VERS_DOT) mkn::kul::String::REPLACE_ALL(version, ".", mkn::kul::Dir::SEP());
-      write_cache_version(depName, version, type);
-
-      auto name = depName;
-      if (MKN_REP_NAME_DOT) mkn::kul::String::REPLACE_ALL(name, ".", mkn::kul::Dir::SEP());
-      d = mkn::kul::Dir::JOIN(d, mkn::kul::Dir::JOIN(name, version));
-    } catch (mkn::kul::Exception const& e) {
-      KERR << e.debug();
-    }
-  }
-  return mkn::kul::Dir(d);
-}
-
 void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
                                       std::vector<Application*>& vec, bool module, bool with,
                                       std::optional<std::string> const& self)
@@ -178,7 +77,7 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
   };
   std::vector<std::pair<std::string, std::string>> apps;
   auto lam = [&](auto const& depOrMod) {
-    mkn::kul::Dir const& projectDir = resolveDepOrModDirectory(depOrMod, module);
+    mkn::kul::Dir const& projectDir = deps::directory(*this, depOrMod, module);
     bool f = false;
     for (Application const* ap : vec)
       if (projectDir == ap->project().dir() && p == ap->p) return;

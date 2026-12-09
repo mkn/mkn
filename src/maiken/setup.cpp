@@ -31,6 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/dbg.hpp"
 #include "maiken/compiler/compilers.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
 #include "maiken/query.hpp"
 #include "maiken/scm.hpp"
 #include "maiken/regex.hpp"
@@ -128,29 +129,25 @@ void maiken::Application::setupBuildDir() {
   this->bd = mkn::kul::Dir(project().dir().join(buildD));
 }
 
-// a dependency or module fetched where it is missing
-void maiken::Application::getIfMissing(schema::Dep const& spec, bool const mod) {
-  mkn::kul::os::PushDir pushd(mkn::kul::env::CWD());
-  mkn::kul::Dir projectDir(resolveDepOrModDirectory(spec, mod));
-  if (!projectDir.is()) loadDepOrMod(spec, projectDir, mod);
-}
-
 #if MKN_WITH_MKN_MOD
 // -m, then each profile's mod: and if_mod:, each module's own dependencies resolved
 void maiken::Application::resolveModules() KTHROW(mkn::kul::Exception) {
   std::string const os = MKN_KUL_STR(MKN_KUL_OS);
-  auto const getIfMissing = [this](schema::Dep const& spec, bool const mod) {
-    this->getIfMissing(spec, mod);
-  };
   std::vector<schema::Mod> mod_specs;  // given as lines: -m, mod: lines
-  if (this->ro) modArgs(AppVars::INSTANCE().mods(), mod_specs, getIfMissing);
+  auto const lines = [&](std::string const& line) {
+    for (auto& spec : deps::mod_specs(*this, line)) {
+      deps::fetch_if_missing(*this, spec, 1);
+      mod_specs.push_back(std::move(spec));
+    }
+  };
+  if (this->ro) lines(AppVars::INSTANCE().mods());
   auto const mods = [&](schema::list_of<schema::Mod> const& list) {
     if (list.index() == 0) {
-      for (auto const& spec : std::get<0>(list)) getIfMissing(spec, 1);
+      for (auto const& spec : std::get<0>(list)) deps::fetch_if_missing(*this, spec, 1);
       popDepOrMod(std::get<0>(list), modDeps, 1);
     } else
       for (auto const& s : std::get<1>(list))
-        for (auto const& line : mkn::kul::String::LINES(s)) modArgs(line, mod_specs, getIfMissing);
+        for (auto const& line : mkn::kul::String::LINES(s)) lines(line);
   };
   for (auto const* keys : profileKeys()) {
     if (keys->mod) mods(*keys->mod);
@@ -173,29 +170,31 @@ void maiken::Application::resolveModules() KTHROW(mkn::kul::Exception) {
 // -w, then each profile's with:, dep: (and self:) and if_dep:
 void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   std::string const os = MKN_KUL_STR(MKN_KUL_OS);
-  auto const getIfMissing = [this](schema::Dep const& spec, bool const mod) {
-    this->getIfMissing(spec, mod);
-  };
   std::vector<schema::Mod> with_specs;  // given as lines: -w, with:, dep: lines
-  if (this->ro) withArgs(AppVars::INSTANCE().with(), with_specs, getIfMissing, 0);
+  auto const lines = [&](std::string const& line, bool const dep) {
+    for (auto& with : deps::with_specs(*this, line, dep)) {
+      if (with.define) arg += *with.define;
+      deps::fetch_if_missing(*this, with.spec, 0);
+      with_specs.push_back(std::move(with.spec));
+    }
+  };
+  if (this->ro) lines(AppVars::INSTANCE().with(), 0);
   // a dep: list's maps, each fetched if missing; its lines to with_specs
   auto const dep_maps = [&](schema::list_of<schema::Dep> const& list) {
     std::vector<schema::Mod> maps;
     if (list.index() == 0)
       for (auto const& spec : std::get<0>(list)) {
-        getIfMissing(spec, 0);
+        deps::fetch_if_missing(*this, spec, 0);
         maps.push_back(schema::Mod{spec});
       }
     else
       for (auto const& s : std::get<1>(list))
-        for (auto const& with_str : mkn::kul::cli::asArgs(s))
-          withArgs(with_str, with_specs, getIfMissing, 1);
+        for (auto const& with_str : mkn::kul::cli::asArgs(s)) lines(with_str, 1);
     return maps;
   };
   for (auto const* keys : profileKeys()) {
     if (keys->with)
-      for (auto const& with_str : mkn::kul::cli::asArgs(*keys->with))
-        withArgs(with_str, with_specs, getIfMissing, 0);
+      for (auto const& with_str : mkn::kul::cli::asArgs(*keys->with)) lines(with_str, 0);
     popDepOrMod(keys->dep ? dep_maps(*keys->dep) : std::vector<schema::Mod>{}, deps, 0, 0,
                 keys->self);
     for (auto const& [key, list] : keys->if_dep)

@@ -30,6 +30,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "maiken/graph.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/global.hpp"
 #include "maiken/project.hpp"
@@ -48,57 +49,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-void includeDependency(std::string const& s, std::string const& p,
-                       mkn::kul::hash::set::String& include) {
-  if (s == "+") {
-    include.insert(s);
-  } else {
-    for (auto profile : mkn::kul::String::SPLIT(p, ' ')) {
-      std::stringstream ss;
-      ss << s << "[" << profile << "]";
-      include.insert(ss.str());
-    }
-  }
-}
-
-void maiken::Application::parseDependencyString(std::string s,
-                                                mkn::kul::hash::set::String& include) {
-  mkn::kul::String::REPLACE_ALL(s, " ", "");
-  std::stringstream dep, pro;
-  bool lB = 0, rB = 0;
-  for (auto const& c : s) {
-    if (c == '[' && (lB || rB))
-      KEXIT(1, MKN_ERR_SQRBRKT_MISMATCH_DEP_CLI);
-    else if (c == '[' && !lB) {
-      if (dep.str().empty()) KEXIT(1, MKN_ERR_INVALID_DEP_CLI);
-      lB = 1;
-    } else if (c == ']') {
-      if (pro.str().empty()) KEXIT(1, MKN_ERR_INVALID_DEP_CLI);
-      lB = 0, rB = 1;
-      includeDependency(dep.str(), pro.str(), include);
-      pro.str(std::string());
-      dep.str(std::string());
-    } else if (c == ',') {
-      if (lB) {
-        includeDependency(dep.str(), pro.str(), include);
-        pro.str(std::string());
-      } else if (rB) {
-        rB = 0;
-      } else {
-        includeDependency(dep.str(), "@", include);
-        dep.str(std::string());
-      }
-    } else {
-      if (!lB)
-        dep << c;
-      else
-        pro << c;
-    }
-  }
-  if (!rB) includeDependency(dep.str(), "@", include);
-  if (lB) KEXIT(1, MKN_ERR_SQRBRKT_MISMATCH_DEP_CLI);
-}
-
 void maiken::Application::buildDepVec(std::string const& depVal) {
   mkn::kul::hash::set::String all, ignore, include;
   ignore.insert("+");
@@ -108,7 +58,7 @@ void maiken::Application::buildDepVec(std::string const& depVal) {
       AppVars::INSTANCE().dependencyLevel(mkn::kul::String::UINT16(depVal));
     } catch (mkn::kul::StringException const& e) {
       AppVars::INSTANCE().dependencyLevel(0);
-      parseDependencyString(depVal, include);
+      deps::parse_dependency_string(depVal, include);
     }
   }
 

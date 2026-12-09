@@ -34,6 +34,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/dist.hpp"  // IWYU pragma: keep
 #include "mkn/kul/cpu.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/global.hpp"
 #include "maiken/project.hpp"
@@ -471,7 +472,7 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     AppVars::INSTANCE().without(args.get(STR_WITHOUT));
     mkn::kul::hash::set::String wop;
     try {
-      Application::parseDependencyString(AppVars::INSTANCE().without(), wop);
+      deps::parse_dependency_string(AppVars::INSTANCE().without(), wop);
     } catch (mkn::kul::Exception const& e) {
       KEXIT(1, MKN_ERR_INVALID_WITHOUT_CLI);
     }

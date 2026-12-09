@@ -137,7 +137,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void postSetupValidation() KTHROW(Exception);
   This& resolveProperties() KTHROW(Exception);
   void resolveLang() KTHROW(Exception);
-  static void parseDependencyString(std::string s, mkn::kul::hash::set::String& include);
 
   void compile(mkn::kul::hash::set::String& objects) KTHROW(mkn::kul::Exception);
   void compile(std::vector<std::pair<maiken::Source, std::string>>& src_objs,
@@ -160,7 +159,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   // setup's steps, in its order
   void setupScm() KTHROW(mkn::kul::Exception);
   void setupBuildDir();
-  void getIfMissing(schema::Dep const& spec, bool const mod);
 #if MKN_WITH_MKN_MOD
   void resolveModules() KTHROW(mkn::kul::Exception);
 #endif
@@ -185,9 +183,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
 
   void populateMapsFromDependencies() KTHROW(mkn::kul::Exception);
 
-  void loadDepOrMod(schema::Dep const& spec, mkn::kul::Dir const& depOrMod, bool module)
-      KTHROW(mkn::kul::Exception);
-  mkn::kul::Dir resolveDepOrModDirectory(schema::Dep const& spec, bool module);
   // specs' applications into vec (a dependency's parent is this unless with), self's profiles
   //  of this project too, each set up
   void popDepOrMod(std::vector<schema::Mod> const& specs, std::vector<Application*>& vec,
@@ -259,18 +254,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   // the manifest command: this build's libraries into .mkn/manifest/ and its mkn.manifest.yml
   void manifest() KTHROW(mkn::kul::Exception);
   void buildDirectory(std::filesystem::path const& dir);
-
-  // a -w / -m / with: / dep: / mod: line as specs (the schema's), each fetched if missing
-  using GetIfMissing = std::function<void(schema::Dep const& spec, bool const mod)>;
-  void withArgs(std::string const with, std::vector<schema::Mod>& with_specs,
-                GetIfMissing getIfMissing, bool const dep);
-  void with(mkn::kul::hash::set::String const& withs, std::vector<schema::Mod>& with_specs,
-            GetIfMissing getIfMissing, bool const dep);
-
-  void modArgs(std::string const mod_str, std::vector<schema::Mod>& mod_specs,
-               GetIfMissing getIfMissing);
-  void mod(mkn::kul::hash::set::String& mods, std::vector<schema::Mod>& mod_specs,
-           GetIfMissing getIfMissing);
 
   static void showHelp();
 
