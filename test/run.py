@@ -324,9 +324,12 @@ CASES = [
 
 
 def real(name, project, args, lines):
-    """a real build and run of test/<project>, in a copy: each of lines a whole output line"""
-    return dict(name=name, cwd=os.path.join(TEST, project), args=args, ok=True, has=(), lacks=(),
-                lines=lines, copy=True)
+    """a real build and run of test/<project>, in a copy. args: commands (clean build run) then
+    options: built first ("build"), then run alone, each of lines a whole line of the run's stdout
+    (a build message cannot stand in for the program's output)"""
+    options = args[next(i for i, a in enumerate(args) if a.startswith("-")):]
+    return dict(name=name, cwd=os.path.join(TEST, project), args=["run", *options], ok=True,
+                has=(), lacks=(), lines=lines, copy=True, build=["clean", "build", *options])
 
 
 # a dependency b (depending on a: a's public argument and include reach the binary) in each of
@@ -387,7 +390,7 @@ if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
 
 def run(mkn, case):
     """has/lacks/once look at stdout and stderr together; "stdout", when given, is all of stdout"""
-    separate = "stdout" in case
+    separate = "stdout" in case or "lines" in case  # lines: stdout's alone
     with tempfile.TemporaryDirectory() as home:
         cwd, args = case["cwd"], case["args"]
         if case.get("copy"):  # a real build: in a copy, so nothing is written under test/
@@ -403,6 +406,11 @@ def run(mkn, case):
             pre = subprocess.run([mkn, *b, *x], cwd=cwd, capture_output=True, text=True)
             if pre.returncode:
                 return [f"before {' '.join(b)}: exit {pre.returncode}"], pre.stdout + pre.stderr
+        if build := case.get("build"):  # with the case's settings file
+            x = ["-x", settings] if "settings" in case else []
+            pre = subprocess.run([mkn, *build, *x], cwd=cwd, capture_output=True, text=True)
+            if pre.returncode:
+                return [f"{' '.join(build)}: exit {pre.returncode}"], pre.stdout + pre.stderr
         if edit := case.get("edit"):
             path = os.path.join(cwd, edit[0])
             with open(path) as f:
@@ -434,9 +442,9 @@ def run(mkn, case):
     if case.get("slashes"):  # paths as "/" whatever the OS prints (Windows: "\\", "\\\\")
         out = out.replace("\\\\", "/").replace("\\", "/")
     errors = []
-    whole = [line.strip() for line in out.splitlines()]
+    whole = [line.strip() for line in result.stdout.splitlines()]
     errors += [f"no line {line!r}" for line in case.get("lines", ()) if line not in whole]
-    if separate and result.stdout.strip() != case["stdout"]:
+    if "stdout" in case and result.stdout.strip() != case["stdout"]:
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:
         errors.append(f"exit {result.returncode}, expected {'0' if case['ok'] else 'failure'}")
