@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstddef>
 #include <algorithm>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -107,6 +108,7 @@ class Runner : public Constants {
       // runs are serial: the vars are set in maiken's own environment for the run, each applied
       //  once in order, and the child inherits them
       mkn::kul::env::PushEnv const pushed(vars);
+      std::cout << std::flush;  // the child shares stdout: mkn's lines first, whole
       p->start();
     }
   }
