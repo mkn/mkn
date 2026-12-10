@@ -97,7 +97,6 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   resolveModules();
 #endif
   resolveDependencies();
-  populateMaps();
   addSettingsPaths();
   this->populateMapsFromDependencies();
   resolveFileTypes();
@@ -167,7 +166,7 @@ void maiken::Application::resolveModules() KTHROW(mkn::kul::Exception) {
 }
 #endif
 
-// -w, then each profile's with:, dep: (and self:) and if_dep:
+// -w, then each profile's with:, dep: (and self:), its own keys (populateMaps) and if_dep:
 void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   std::string const os = MKN_KUL_STR(MKN_KUL_OS);
   std::vector<schema::Mod> with_specs;  // given as lines: -w, with:, dep: lines
@@ -192,11 +191,15 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
         for (auto const& with_str : mkn::kul::cli::asArgs(s)) lines(with_str, 1);
     return maps;
   };
+  std::vector<YAML::Node> nodes;  // profileKeys' nodes: the same walk
+  for (auto const& n : profileNodes()) nodes.push_back(n);
+  std::size_t i = 0;
   for (auto const* keys : profileKeys()) {
     if (keys->with)
       for (auto const& with_str : mkn::kul::cli::asArgs(*keys->with)) lines(with_str, 0);
     popDepOrMod(keys->dep ? dep_maps(*keys->dep) : std::vector<schema::Mod>{}, deps, 0, 0,
                 keys->self);
+    populateMaps(*keys, nodes.at(i++));
     for (auto const& [key, list] : keys->if_dep)
       if (key == os) popDepOrMod(dep_maps(list), deps, 0);
   }

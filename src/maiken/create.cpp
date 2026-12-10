@@ -59,6 +59,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <functional>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -672,9 +673,11 @@ void maiken::cmdline::ping_nodes(mkn::kul::cli::Args const& args, Application co
     post->send(host);
     int status = 0;
     std::string message;
-    try {  // the body as sent: up to a NUL the transport may leave after it
+    try {  // the body as sent: up to a NUL the transport may leave after it; a map with an
+           //  integer status, 0 the only acceptance
       auto const reply = YAML::Load(post->body().substr(0, post->body().find('\0')));
-      if (reply["status"]) status = reply["status"].as<int>();
+      if (!reply.IsMap() || !reply["status"]) throw std::runtime_error("no status");
+      status = reply["status"].as<int>();
       if (reply["message"]) message = reply["message"].as<std::string>();
     } catch (std::exception const&) {
       KEXIT(1, "node ", host.host(), " sent an unreadable reply:\n", post->body());

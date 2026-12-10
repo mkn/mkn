@@ -342,6 +342,7 @@ if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
     CASES += [
         real("if_keys", "if_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
         real("property_keys", "property_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        real("arg_order", "arg_order", ["clean", "build", "run", "-p", "exe"], ["42"]),
     ]
 
 

@@ -135,14 +135,18 @@ mkn::kul::hash::set::String maiken::Application::inactiveMains() const {
   return iMs;
 }
 
-// a profile's own keys, its node then each parent's: each value resolved where it was written
-void maiken::Application::populateMaps() KTHROW(mkn::kul::Exception) {
-  using namespace mkn::kul::yaml;
-  auto const nodes = [this] { return profileNodes() | From<Application const*>{this}; };
+namespace {
+mkn::kul::Generator<YAML::Node> just(YAML::Node const node) { co_yield node; }
+}  // namespace
 
-  for (auto const* keys : profileKeys())
-    for (auto const& entry : ENV_ENTRIES(keys->env))
-      evs.emplace_back(PARSE_ENV_ENTRY(entry, *this));
+// one profile's keys (the walk calls it per profile, after that profile's deps: their order on
+//  the command line is the profiles'), each value resolved here
+void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node const& node)
+    KTHROW(mkn::kul::Exception) {
+  using namespace mkn::kul::yaml;
+  auto const nodes = [&] { return just(node) | From<Application const*>{this}; };
+
+  for (auto const& entry : ENV_ENTRIES(keys.env)) evs.emplace_back(PARSE_ENV_ENTRY(entry, *this));
 
   for (auto const& o : nodes() | Extract{STR_ARG} | Lines{} | Resolve{}) arg += o.value + " ";
   for (auto const& o :
@@ -163,13 +167,19 @@ void maiken::Application::populateMaps() KTHROW(mkn::kul::Exception) {
   } catch (mkn::kul::StringException const&) {
     KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
   }
-  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{} | Args{} | Resolve{}) {
-    mkn::kul::Dir const d(o.value);
-    if (!d) KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
-    paths.push_back(d.real());
-  }
-  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{} | Args{} | Resolve{})
-    for (auto const& lib : mkn::kul::cli::asArgs(o.value)) libs.push_back(lib);
+  // path: and lib: split on spaces only, no quoting: a Windows path's backslashes are kept
+  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{})
+    for (auto const& s : mkn::kul::String::SPLIT(o.value, ' ')) {
+      if (s.empty()) continue;
+      mkn::kul::Dir const d(Properties::RESOLVE(*this, s));
+      if (!d) KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
+      paths.push_back(d.real());
+    }
+  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{})
+    for (auto const& s : mkn::kul::String::SPLIT(o.value, ' '))
+      if (s.size())
+        for (auto const& lib : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, s), ' '))
+          if (lib.size()) libs.push_back(lib);
 
   for (std::string const& s : libraryPaths())
     if (!mkn::kul::Dir(s).is())

@@ -1,0 +1,14 @@
+# argument order across profiles: the child's with: define, arg and pub_arg, then the parent's
+#  (the last -D / -U of a macro wins: FEATURE undefined, MKN_WITH_FOO defined), see test/run.py
+name: arg_order
+
+profile:
+- name: base
+  with: foo&./foo
+  arg: -UFEATURE
+
+- name: exe
+  parent: base
+  arg: -UMKN_WITH_FOO
+  pub_arg: -DFEATURE
+  main: main.cpp

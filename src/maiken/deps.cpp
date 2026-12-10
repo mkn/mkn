@@ -307,14 +307,16 @@ auto maiken::deps::mod_specs(Application const& app, std::string const& mod_str)
   if (mod_str.size()) {
     mkn::kul::hash::set::String mods;
     std::stringstream ss;
-    size_t lb = 0, rb = 0;
+    size_t lb = 0, rb = 0, ls = 0, rs = 0;  // { } and [ ]: a separator inside either is the spec's
     for (auto& c : mod_str) {
       rb = c == '}' ? rb + 1 : rb;
       lb = c == '{' ? lb + 1 : lb;
-      if ((c == ',' || c == ' ') && rb == lb) {
+      rs = c == ']' ? rs + 1 : rs;
+      ls = c == '[' ? ls + 1 : ls;
+      if ((c == ',' || c == ' ') && rb == lb && rs == ls) {
         mods.insert(ss.str());
         ss.str(std::string());
-        lb = rb = 0;
+        lb = rb = ls = rs = 0;
         continue;
       }
       ss << c;
