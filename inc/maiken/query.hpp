@@ -45,9 +45,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace maiken {
 
-// a line of paths (path:, lib:, if_lib, settings inc: / path:): split on spaces and tabs, quotes
-//  ("..." or '...') group one with spaces. No escapes: a backslash is the path's (C:\SDK\lib\,
-//  \\server\share, "C:\Program Files\SDK\")
+// a line of paths (path:, lib:, if_lib, settings inc: / path:): split on spaces and tabs. A space
+//  stays in a path quoted ("..." or '...', literal inside) or escaped as "\ " outside quotes (the
+//  form mkn writes Windows' INCLUDE / LIB in: C:\Program\ Files\...). Any other backslash is the
+//  path's (C:\SDK\lib, \\server\share, "C:\Program Files\SDK\")
 inline std::vector<std::string> split_paths(std::string const& line);
 
 // each value split as split_paths, each piece keeping its origin
@@ -81,8 +82,11 @@ inline auto maiken::split_paths(std::string const& line) -> std::vector<std::str
   std::vector<std::string> out;
   std::string cur;
   char quote = 0;
-  for (char const c : line) {
-    if (quote && c == quote)
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    char const c = line[i];
+    if (!quote && c == '\\' && i + 1 < line.size() && line[i + 1] == ' ')
+      cur += line[++i];
+    else if (quote && c == quote)
       quote = 0;
     else if (!quote && (c == '"' || c == '\''))
       quote = c;

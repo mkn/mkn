@@ -359,7 +359,7 @@ CASES += [installed("path")]
 if OS == "win":  # unquoted backslashes, and one closing a quoted path
     CASES += [real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"])]
 PATHS_SETTINGS = """inc: '"inc dir"'
-path: '"lib dir"'
+path: '"lib dir" lib\\ dir'
 file:
 - type: cpp:cxx:cc
   archiver: ar -cr

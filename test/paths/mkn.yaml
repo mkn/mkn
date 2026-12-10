@@ -1,11 +1,12 @@
-# path: and the settings file's inc: / path: as split_paths: quotes group a path with spaces,
-#  a backslash is the path's (win: unquoted, and closing a quoted one), see test/run.py
+# path: and the settings file's inc: / path: as split_paths: a path with spaces quoted or with
+#  them escaped ("\ ", as mkn writes Windows' settings), any other backslash the path's (win:
+#  unquoted, and closing a quoted one), see test/run.py
 name: paths
 
 profile:
 - name: exe
   main: main.cpp
-  path: '"lib dir" plain'
+  path: '"lib dir" plain lib\ dir'
 
 - name: win
   main: main.cpp
