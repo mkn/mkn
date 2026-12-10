@@ -323,10 +323,10 @@ CASES = [
 ]
 
 
-def real(name, project, args, has):
-    """a real build and run of test/<project>, in a copy"""
-    return dict(name=name, cwd=os.path.join(TEST, project), args=args, ok=True, has=has, lacks=(),
-                copy=True)
+def real(name, project, args, lines):
+    """a real build and run of test/<project>, in a copy: each of lines a whole output line"""
+    return dict(name=name, cwd=os.path.join(TEST, project), args=args, ok=True, has=(), lacks=(),
+                lines=lines, copy=True)
 
 
 # a dependency b (depending on a: a's public argument and include reach the binary) in each of
@@ -395,6 +395,8 @@ def run(mkn, case):
     if case.get("slashes"):  # paths as "/" whatever the OS prints (Windows: "\\", "\\\\")
         out = out.replace("\\\\", "/").replace("\\", "/")
     errors = []
+    whole = [line.strip() for line in out.splitlines()]
+    errors += [f"no line {line!r}" for line in case.get("lines", ()) if line not in whole]
     if separate and result.stdout.strip() != case["stdout"]:
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:

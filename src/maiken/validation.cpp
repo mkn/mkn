@@ -132,9 +132,11 @@ class Validator : public maiken::Constants {
 void maiken::Application::preSetupValidation() KTHROW(maiken::Exception) {
   auto const& file = project().schema();
   Validator::PRE_BUILD(*this, file);
+  if (file.name.empty()) KEXIT(1, "Project name may not be empty\n" + project().dir().path());
   std::vector<std::string> profiles;
   for (auto const& profile : file.profile) {
     auto const& p = profile.name;
+    if (p.empty()) KEXIT(1, "Profile name may not be empty\n" + project().dir().path());
     if (p.find("[") != std::string::npos || p.find("]") != std::string::npos)
       KEXIT(1, "Profile may not contain character \"[\" or \"]\"");
     if (p == file.name) KEXIT(1, "Profile may not have same name as project");

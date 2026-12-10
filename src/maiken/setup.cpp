@@ -351,9 +351,11 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
     if_args(n, STR_IF_LNK, lnk, cLnk);
     if_lines(n, STR_IF_INC, &maiken::Application::addIncludeLine);
     if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
+    // split on spaces only, no quoting: a Windows path's backslashes are kept
     for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
-                             yaml::Values{} | yaml::Lines{} | yaml::Args{} | Resolve{})
-      libs.push_back(o.value);
+                             yaml::Values{} | yaml::Lines{})
+      for (auto const& s : mkn::kul::String::SPLIT(o.value, ' '))
+        if (s.size()) libs.push_back(Properties::RESOLVE(*this, s));
   }
 }
 
