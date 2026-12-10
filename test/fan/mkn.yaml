@@ -1,6 +1,9 @@
 # fan: test directories as projects of their own, see test/run.py
 name: fan
 
+property:
+  fan_prop: root # a child's arg: uses it
+
 profile:
 - name: lib
   inc: inc

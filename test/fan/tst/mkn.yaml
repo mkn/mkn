@@ -1,10 +1,13 @@
 # a child: its parent's settings (lib's headers and library, -DFAN_ROOT), its own tests
 name: fan_tst
 
+property:
+  up: .. # parent: may use this file's properties
+
 profile:
 - name: core
-  parent: ..[test]
-  arg: -DFAN_CORE
+  parent: ${up}[test]
+  arg: -DFAN_CORE -DFAN_PROP=${fan_prop}
   test: test_core.cpp
   fan: numerics
 

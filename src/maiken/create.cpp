@@ -386,10 +386,15 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
   if (AppVars::INSTANCE().nodes()) cmdline::ping_nodes(args, *apps[0]);
 #endif
-  // fan: the directories the roots list, built after them with the same commands
-  for (auto* child : Application::FAN_CHILDREN(apps)) {
+  // fan: the directories the roots list, built after them with the same commands. A root with
+  //  a fan parent (-C <child>) is built alone
+  std::vector<Application*> tops;
+  for (auto* app : apps)
+    if (!app->fan) tops.push_back(app);
+  for (auto* child : Application::FAN_CHILDREN(tops)) {
     child->ig = 0;
     child->buildDepVec(AppVars::INSTANCE().dependencyString());
+    child->addCLIArgs(args);  // its own dependencies too; what it inherited has them
     apps.emplace_back(child);
   }
   return apps;

@@ -331,18 +331,21 @@ CASES = [
       for args, ok, has, lacks in [
           (["-p", "test"], True,
            ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE",
-            "-DFAN_LIB_PUB", "fan/inc", LIB_FAN, "fan/bin/@/tst/core/",
+            "-DFAN_LIB_PUB", "-DFAN_PROP=root", "fan/inc", LIB_FAN, "fan/bin/@/tst/core/",
             "fan/bin/@/tst/numerics/numerics/"],
            ["test_gpu.cpp", "-DFAN_GPU"]),
           (["-C", "tst/numerics", "-p", "numerics"], True,
            ["test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE", "-DFAN_LIB_PUB", "fan/inc", LIB_FAN,
             "fan/bin/@/tst/numerics/numerics/"],
            ["test_root.cpp", "test_core.cpp"]),
+          (["-C", "tst", "-p", "core"], True,  # alone: not numerics, which it lists
+           ["test_core.cpp", "-DFAN_ROOT", "-DFAN_PROP=root"], ["test_bc.cpp", "test_root.cpp"]),
           (["-p", "test_gpu"], True, ["test_gpu.cpp", "-DFAN_GPU", "fan/bin/@/tst/gpu/"],
            ["test_core.cpp", "-DFAN_ROOT"]),
           (["-C", "unlisted", "-p", "unlisted"], False, ["has no fan: entry for"], []),
           (["-p", "stale"], False, ["has no profile with parent: linking"], []),
-          (["-C", "cycle/a", "-p", "x"], False, ["parent: cycle at"], [])]],
+          (["-C", "cycle/a", "-p", "x"], False, ["parent: cycle at"], []),
+          (["-C", "depcycle", "-p", "x"], False, ["parent: cycle at"], [])]],
 ]
 
 

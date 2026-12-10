@@ -91,6 +91,7 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   setupScm();
   this->resolveProperties();
   this->preSetupValidation();
+  setFanParent();  // parent: as resolved and validated in this file
   setupBuildDir();
   sub_initializer(*this);
 #if MKN_WITH_MKN_MOD
@@ -106,10 +107,10 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   applyConditionals();
   inheritFanParent();
   resolveTests();
+  ready = 1;
 }
 
-// scm: (else the project's name), super: and a parent: in another file (fan:), after -u / -U
-//  updated the project
+// scm: (else the project's name) and super:, after -u / -U updated the project
 void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
   if (scr.empty() && project().schema().scm)
     scr = Properties::RESOLVE(*this, *project().schema().scm);
@@ -118,7 +119,6 @@ void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
     Projects::INSTANCE().reload(proj);
   }
   setSuper();
-  setFanParent();
   if (scr.empty()) scr = project().schema().name;
 }
 

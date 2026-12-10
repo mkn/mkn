@@ -398,8 +398,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   CompilationInfo m_cInfo;
   ApplicationContext ctx_{*this};
 
-  bool ig = 1, isMod = 0, ro = 0, su = 0;  // su: setup() ran
-  bool ms = 0;                             // ms: mode stated, by a profile's mode: or -K/-S
+  bool ig = 1, isMod = 0, ro = 0, su = 0, ready = 0;  // su: setup() ran, ready: and finished
+  bool ms = 0;  // ms: mode stated, by a profile's mode: or -K/-S
   Application const* par = nullptr;
   Application* sup = nullptr;
   Application* fan = nullptr;  // the parent: profile in another file

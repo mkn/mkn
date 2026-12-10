@@ -78,11 +78,6 @@ void add_missing(std::vector<T>& to, std::vector<T> const& from) {
     if (std::find(to.begin(), to.end(), v) == to.end()) to.push_back(v);
 }
 
-std::vector<std::pair<std::string, std::string>>& in_progress() {  // file, profile: cycles
-  static std::vector<std::pair<std::string, std::string>> v;
-  return v;
-}
-
 }  // namespace
 }  // namespace maiken
 
@@ -132,22 +127,23 @@ void maiken::Application::setFanParent() {
                    project().file());
   }
 
-  // a parent being set up is not set up again: one on the way here is a cycle
-  auto& stack = in_progress();
-  auto const there = std::make_pair(proj.file(), profile_name(link->second));
-  if (std::find(stack.begin(), stack.end(), there) != stack.end())
-    KEXIT(1, "parent: cycle at " + there.first + "[" + there.second + "]\n" + project().file());
-  stack.emplace_back(project().file(), profile_name(p));
   fan = Applications::INSTANCE().getOrCreate(proj, link->second);  // set up, in its directory
-  stack.pop_back();
+  // one still being set up is on the way here, as a parent: or a dependency: a cycle
+  if (!fan->ready)
+    KEXIT(1, "parent: cycle at " + proj.file() + "[" + profile_name(link->second) + "]\n" +
+                 project().file());
 
   auto const dirs = fan->fanDirs();  // both ends: the parent lists this directory
   if (std::find(dirs.begin(), dirs.end(), project().dir().real()) == dirs.end())
     KEXIT(1, "parent: " + proj.file() + "[" + profile_name(link->second) +
                  "] has no fan: entry for " + project().dir().real());
 
-  for (auto const& prop : fan->properties())  // its own (resolveProperties) over these
-    if (!ps.count(prop.first)) ps.insert(prop.first, prop.second);
+  // over the settings' and super:'s, under this file's own
+  auto const& own = project().schema().property;
+  for (auto const& [k, v] : fan->properties())
+    if (k != "MKN_ROOT" &&
+        std::none_of(own.begin(), own.end(), [&](auto const& o) { return o.first == k; }))
+      ps[k] = v;
 }
 
 void maiken::Application::inheritFanParent() {
@@ -164,10 +160,15 @@ void maiken::Application::inheritFanParent() {
   for (auto const& inc : pa.incs)
     if (std::none_of(incs.begin(), incs.end(), [&](auto const& i) { return i.first == inc.first; }))
       incs.push_back(inc);
+  std::unordered_set<std::string> own_evs;  // the parent's entries in order, as it applies them
+  for (auto const& e : evs) own_evs.insert(e.name());
   for (auto const& ev : pa.evs)
-    if (std::none_of(evs.begin(), evs.end(), [&](auto const& e) { return e.name() == ev.name(); }))
-      evs.push_back(ev);
-  add_missing(deps, pa.deps);
+    if (!own_evs.count(ev.name())) evs.push_back(ev);
+  for (auto* const d : pa.deps)
+    if (std::find(deps.begin(), deps.end(), d) == deps.end()) {
+      deps.push_back(d);
+      d->addRDep(this);  // a prebuilt dependency's paths reach its revendencies
+    }
   add_missing(modDeps, pa.modDeps);
   for (auto const m : {&Application::modIArgs, &Application::modCArgs, &Application::modLArgs,
                        &Application::modTArgs, &Application::modPArgs})
@@ -196,14 +197,23 @@ std::vector<maiken::Application*> maiken::Application::FAN_CHILDREN(
       bool any = 0;
       auto const consider = [&](schema::Keys const& k, std::string const& name) {
         if (!k.parent) return;
-        auto const link = fan_link(*k.parent);  // resolved by the child's setup
-        if (!link) return;
-        auto const to = dir_in(link->first, proj.dir());
-        if (!to || to.real() != app.project().dir().real()) return;
+        Application* child = nullptr;
+        std::optional<std::pair<std::string, std::string>> link;  // directory, profile
+        if (k.parent->find("${") != std::string::npos) {          // as the child resolves it
+          child = Applications::INSTANCE().getOrCreate(proj, name);
+          if (!child->fan || !child->inFileParent(k.parent).empty()) return;
+          link.emplace(child->fan->project().dir().real(), child->fan->p);
+        } else if ((link = fan_link(*k.parent))) {
+          auto const to = dir_in(link->first, proj.dir());
+          if (!to) return;
+          link->first = to.real();
+        } else
+          return;
+        if (link->first != app.project().dir().real()) return;
         any |= std::find(profiles.begin(), profiles.end(), profile_name(link->second)) !=
                profiles.end();
         if (link->second != app.p) return;
-        auto* child = Applications::INSTANCE().getOrCreate(proj, name);
+        if (!child) child = Applications::INSTANCE().getOrCreate(proj, name);
         if (child->fan != &app) return;  // linked through another in-file parent: that one's
         if (!seen.insert(child).second) return;
         children.push_back(child);
