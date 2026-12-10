@@ -206,17 +206,18 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   popDepOrMod(with_specs, deps, 0, 1);
 }
 
-// the settings files' inc: and path: (resolved in each file: its own properties, -X)
+// the settings files' inc: and path: (resolved in each file: its own properties, -X), as
+//  split_paths: quotes group, backslashes are the path's
 void maiken::Application::addSettingsPaths() KTHROW(mkn::kul::Exception) {
   namespace yaml = mkn::kul::yaml;
   for (auto const& o :
-       settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | yaml::Args{} | Resolve{}) {
+       settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | Paths{} | Resolve{}) {
     mkn::kul::Dir const d(o.value);
     if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", o.origin->file());
     incs.emplace_back(d.real(), false);
   }
   for (auto const& o :
-       settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{} | yaml::Args{} | Resolve{}) {
+       settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{} | Paths{} | Resolve{}) {
     mkn::kul::Dir const d(o.value);
     if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", o.origin->file());
     paths.push_back(d.real());
@@ -351,11 +352,10 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
     if_args(n, STR_IF_LNK, lnk, cLnk);
     if_lines(n, STR_IF_INC, &maiken::Application::addIncludeLine);
     if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
-    // split on spaces only, no quoting: a Windows path's backslashes are kept
+    // as split_paths: quotes group, backslashes are the path's
     for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
-                             yaml::Values{} | yaml::Lines{})
-      for (auto const& s : mkn::kul::String::SPLIT(o.value, ' '))
-        if (s.size()) libs.push_back(Properties::RESOLVE(*this, s));
+                             yaml::Values{} | yaml::Lines{} | Paths{} | Resolve{})
+      libs.push_back(o.value);
   }
 }
 

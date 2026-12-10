@@ -167,19 +167,14 @@ void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node cons
   } catch (mkn::kul::StringException const&) {
     KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
   }
-  // path: and lib: split on spaces only, no quoting: a Windows path's backslashes are kept
-  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{})
-    for (auto const& s : mkn::kul::String::SPLIT(o.value, ' ')) {
-      if (s.empty()) continue;
-      mkn::kul::Dir const d(Properties::RESOLVE(*this, s));
-      if (!d) KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
-      paths.push_back(d.real());
-    }
-  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{})
-    for (auto const& s : mkn::kul::String::SPLIT(o.value, ' '))
-      if (s.size())
-        for (auto const& lib : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, s), ' '))
-          if (lib.size()) libs.push_back(lib);
+  // path: and lib: as split_paths: quotes group, backslashes are the path's
+  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{} | Paths{} | Resolve{}) {
+    mkn::kul::Dir const d(o.value);
+    if (!d) KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
+    paths.push_back(d.real());
+  }
+  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{} | Paths{} | Resolve{})
+    for (auto const& lib : split_paths(o.value)) libs.push_back(lib);  // a property: several
 
   for (std::string const& s : libraryPaths())
     if (!mkn::kul::Dir(s).is())

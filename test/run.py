@@ -337,12 +337,29 @@ CASES += [
                        ("with", ["-w", "b&b"])]],
     real("env_forms", "env_forms", ["clean", "build", "run", "-p", "exe"],
          ["line_fromprop a=b map"]),
+    # path: with a quoted directory holding a space (split wrong: "does not exist")
+    real("paths", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+    # a dependency installed to "inst dir": linked from there
+    real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
 ]
+if OS == "win":  # unquoted backslashes, and one closing a quoted path
+    CASES += [real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"])]
+PATHS_SETTINGS = """inc: '"inc dir"'
+path: '"lib dir"'
+file:
+- type: cpp:cxx:cc
+  archiver: ar -cr
+  compiler: g++ -DPATHS_SETTINGS
+  linker: g++
+"""  # a settings file of its own: g++, not on Windows
 if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
     CASES += [
         real("if_keys", "if_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
         real("property_keys", "property_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
         real("arg_order", "arg_order", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        # the settings file's inc: and path:, quoted directories holding a space
+        dict(real("paths settings", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+             settings=PATHS_SETTINGS),
     ]
 
 

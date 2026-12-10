@@ -41,8 +41,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "yaml-cpp/yaml.h"
 
 #include <string>
+#include <vector>
 
 namespace maiken {
+
+// a line of paths (path:, lib:, if_lib, settings inc: / path:): split on spaces and tabs, quotes
+//  ("..." or '...') group one with spaces. No escapes: a backslash is the path's (C:\SDK\lib\,
+//  \\server\share, "C:\Program Files\SDK\")
+inline std::vector<std::string> split_paths(std::string const& line);
+
+// each value split as split_paths, each piece keeping its origin
+struct Paths {};
+
+template <typename Origin>
+mkn::kul::Generator<mkn::kul::yaml::Found<Origin, std::string>> operator|(
+    mkn::kul::Generator<mkn::kul::yaml::Found<Origin, std::string>> found, Paths);
 
 // each value's ${...} resolved against its origin (Properties::RESOLVE)
 struct Resolve {};
@@ -62,6 +75,33 @@ auto maiken::operator|(mkn::kul::Generator<mkn::kul::yaml::Found<Origin, std::st
   for (auto const& f : found)
     co_yield mkn::kul::yaml::Found<Origin, std::string>{Properties::RESOLVE(*f.origin, f.value),
                                                         f.origin};
+}
+
+inline auto maiken::split_paths(std::string const& line) -> std::vector<std::string> {
+  std::vector<std::string> out;
+  std::string cur;
+  char quote = 0;
+  for (char const c : line) {
+    if (quote && c == quote)
+      quote = 0;
+    else if (!quote && (c == '"' || c == '\''))
+      quote = c;
+    else if (!quote && (c == ' ' || c == '\t')) {
+      if (cur.size()) out.push_back(cur);
+      cur.clear();
+    } else
+      cur += c;
+  }
+  if (cur.size()) out.push_back(cur);
+  return out;
+}
+
+template <typename Origin>
+auto maiken::operator|(mkn::kul::Generator<mkn::kul::yaml::Found<Origin, std::string>> found, Paths)
+    -> mkn::kul::Generator<mkn::kul::yaml::Found<Origin, std::string>> {
+  for (auto const& f : found)
+    for (auto& s : split_paths(f.value))
+      co_yield mkn::kul::yaml::Found<Origin, std::string>{std::move(s), f.origin};
 }
 
 inline auto maiken::settings_roots()
