@@ -342,6 +342,20 @@ CASES += [
     # a dependency installed to "inst dir": linked from there
     real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
 ]
+
+
+def installed(profile, settings=None):
+    """test/installed_lib: lib/ built and installed to "inst dir" first (without the case's
+    settings file: its path: is that directory), then lib: foo found there"""
+    case = dict(real(f"installed_lib {profile}", "installed_lib",
+                     ["clean", "build", "run", "-p", profile], ["42"]),
+                before=[["clean", "build", "-C", "lib"]], before_settings=False)
+    if settings:
+        case["settings"] = settings
+    return case
+
+
+CASES += [installed("path")]
 if OS == "win":  # unquoted backslashes, and one closing a quoted path
     CASES += [real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"])]
 PATHS_SETTINGS = """inc: '"inc dir"'
@@ -352,6 +366,13 @@ file:
   compiler: g++ -DPATHS_SETTINGS
   linker: g++
 """  # a settings file of its own: g++, not on Windows
+INSTALLED_SETTINGS = """path: '"inst dir"'
+file:
+- type: cpp:cxx:cc
+  archiver: ar -cr
+  compiler: g++
+  linker: g++
+"""
 if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
     CASES += [
         real("if_keys", "if_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
@@ -360,6 +381,7 @@ if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
         # the settings file's inc: and path:, quoted directories holding a space
         dict(real("paths settings", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
              settings=PATHS_SETTINGS),
+        installed("settings", INSTALLED_SETTINGS),
     ]
 
 
@@ -377,7 +399,7 @@ def run(mkn, case):
             args = [*args, "-x", settings]
         env = None
         for b in case.get("before") or ():
-            x = ["-x", settings] if "settings" in case else []
+            x = ["-x", settings] if "settings" in case and case.get("before_settings", True) else []
             pre = subprocess.run([mkn, *b, *x], cwd=cwd, capture_output=True, text=True)
             if pre.returncode:
                 return [f"before {' '.join(b)}: exit {pre.returncode}"], pre.stdout + pre.stderr
