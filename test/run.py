@@ -182,6 +182,9 @@ def pub(project, args=(), ok=True, has=(), lacks=(), once=()):
 SOURCES = ["src/a.cpp", "src/b.cpp", "main.cpp"]  # test/incremental
 BASE_STATIC = ["BASE_PUB", "BASE_OS", "BASE_STATIC", "BASE_GXX"]
 
+# fan's archive on a link line: -lfan (gcc, clang) or fan.lib (MSVC's link)
+LIB_FAN = ("-lfan", "fan.lib")
+
 CASES = [
     # settings files' properties: their own, -X replacing them and those built from them, -P not
     sprop(has=["-DSP_FLAG=from_file ", "-DSP_DERIVED=from_file_derived "]),
@@ -328,11 +331,11 @@ CASES = [
       for args, ok, has, lacks in [
           (["-p", "test"], True,
            ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE",
-            "-DFAN_LIB_PUB", "fan/inc", "-lfan", "fan/bin/@/tst/core/",
+            "-DFAN_LIB_PUB", "fan/inc", LIB_FAN, "fan/bin/@/tst/core/",
             "fan/bin/@/tst/numerics/numerics/"],
            ["test_gpu.cpp", "-DFAN_GPU"]),
           (["-C", "tst/numerics", "-p", "numerics"], True,
-           ["test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE", "-DFAN_LIB_PUB", "fan/inc", "-lfan",
+           ["test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE", "-DFAN_LIB_PUB", "fan/inc", LIB_FAN,
             "fan/bin/@/tst/numerics/numerics/"],
            ["test_root.cpp", "test_core.cpp"]),
           (["-p", "test_gpu"], True, ["test_gpu.cpp", "-DFAN_GPU", "fan/bin/@/tst/gpu/"],
@@ -468,7 +471,9 @@ def run(mkn, case):
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:
         errors.append(f"exit {result.returncode}, expected {'0' if case['ok'] else 'failure'}")
-    errors += [f"missing '{s}'" for s in case["has"] if s not in out]
+    # a tuple: any one of its forms (a linker's: -lfan or fan.lib)
+    errors += [f"missing {s!r}" for s in case["has"]
+               if not any(f in out for f in (s if isinstance(s, tuple) else (s,)))]
     errors += [f"unexpected '{s}'" for s in case["lacks"] if s in out]
     errors += [f"'{s}' {out.count(s)} times" for s in case.get("once", ()) if out.count(s) != 1]
     errors += [f"left: {g}" for g in left]
