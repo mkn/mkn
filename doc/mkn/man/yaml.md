@@ -272,8 +272,9 @@ profile:
 `mkn build test -p test` builds the root's tests, then those of each listed directory's profiles
 linked to `test`, then theirs. A linked profile takes its parent's settings as they resolve in the
 parent's own file: dependencies, includes, arguments, libraries and library paths, environment,
-modules, mode and properties (under its own, over the settings file's), so its tests build against
-what the parent's do. Its `parent:` may use its own properties. It does not take the parent's
+modules and mode, so its tests build against what the parent's do. Its `parent:` may use its own
+properties. Properties are the file's, not a profile's: a child file takes the parent's with
+`super: ..`. It does not take the parent's
 files: its sources, `main:` and `test:` are its own. Its output goes under the root project's
 `bin/@/<directory>/<profile>/`, never into the source tree.
 

@@ -137,13 +137,6 @@ void maiken::Application::setFanParent() {
   if (std::find(dirs.begin(), dirs.end(), project().dir().real()) == dirs.end())
     KEXIT(1, "parent: " + proj.file() + "[" + profile_name(link->second) +
                  "] has no fan: entry for " + project().dir().real());
-
-  // over the settings' and super:'s, under this file's own
-  auto const& own = project().schema().property;
-  for (auto const& [k, v] : fan->properties())
-    if (k != "MKN_ROOT" &&
-        std::none_of(own.begin(), own.end(), [&](auto const& o) { return o.first == k; }))
-      ps[k] = v;
 }
 
 void maiken::Application::inheritFanParent() {

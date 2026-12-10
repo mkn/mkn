@@ -1,5 +1,6 @@
 # a child: its parent's settings (lib's headers and library, -DFAN_ROOT), its own tests
 name: fan_tst
+super: .. # the file level: the root's properties, under these
 
 property:
   up: .. # parent: may use this file's properties
