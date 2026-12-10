@@ -238,7 +238,15 @@ CASES = [
     source("map_files", "c_S.yaml", ok=True, has=["named.S", "dir/two.c"]),
     source("map_skip_dir", "c.yaml", ok=True, has=["headers/two.c"], lacks=["dir/two.c", "asm.S"]),
     source("map_skip_regex", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
-    source("map_key", "c.yaml", ok=False, has=['unknown key "path"']),
+    dict(  # the project file is read whole: a bad key in any profile refuses it
+        name="source map_key c.yaml",
+        cwd=os.path.join(TEST, "source", "key"),
+        args=["build", "-R", "-p", "map_key", "-x", os.path.join(TEST, "source", "c.yaml")],
+        ok=False,
+        has=["profile[0].src: unexpected key path"],
+        lacks=(),
+        slashes=True,
+    ),
     source("map_paths_file", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
     source("map_files_dir", "c.yaml", ok=False, has=["files: a directory", ": dir"]),
     source("map_paths_mixed", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
@@ -315,9 +323,74 @@ CASES = [
 ]
 
 
+def real(name, project, args, lines):
+    """a real build and run of test/<project>, in a copy. args: commands (clean build run) then
+    options: built first ("build"), then run alone, each of lines a whole line of the run's stdout
+    (a build message cannot stand in for the program's output)"""
+    options = args[next(i for i, a in enumerate(args) if a.startswith("-")):]
+    return dict(name=name, cwd=os.path.join(TEST, project), args=["run", *options], ok=True,
+                has=(), lacks=(), lines=lines, copy=True, build=["clean", "build", *options])
+
+
+# a dependency b (depending on a: a's public argument and include reach the binary) in each of
+#  its forms, then env:'s forms
+CASES += [
+    *[real(f"dep_forms {p}", "dep_forms", ["clean", "build", "run", "-dp", p, *extra], ["42"])
+      for p, extra in [("maps", []), ("lines", []), ("if_maps", []), ("if_lines", []),
+                       ("with", ["-w", "b&b"])]],
+    real("env_forms", "env_forms", ["clean", "build", "run", "-p", "exe"],
+         ["line_fromprop a=b map"]),
+    # path: with a quoted directory holding a space (split wrong: "does not exist")
+    real("paths", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+    # a dependency installed to "inst dir": linked from there
+    real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
+]
+
+
+def installed(profile, settings=None):
+    """test/installed_lib: lib/ built and installed to "inst dir" first (without the case's
+    settings file: its path: is that directory), then lib: foo found there"""
+    case = dict(real(f"installed_lib {profile}", "installed_lib",
+                     ["clean", "build", "run", "-p", profile], ["42"]),
+                before=[["clean", "build", "-C", "lib"]], before_settings=False)
+    if settings:
+        case["settings"] = settings
+    return case
+
+
+CASES += [installed("path")]
+if OS == "win":  # unquoted backslashes, and one closing a quoted path
+    CASES += [real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"])]
+PATHS_SETTINGS = """inc: '"inc dir"'
+path: '"lib dir" lib\\ dir'
+file:
+- type: cpp:cxx:cc
+  archiver: ar -cr
+  compiler: g++ -DPATHS_SETTINGS
+  linker: g++
+"""  # a settings file of its own: g++, not on Windows
+INSTALLED_SETTINGS = """path: '"inst dir"'
+file:
+- type: cpp:cxx:cc
+  archiver: ar -cr
+  compiler: g++
+  linker: g++
+"""
+if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
+    CASES += [
+        real("if_keys", "if_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        real("property_keys", "property_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        real("arg_order", "arg_order", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        # the settings file's inc: and path:, quoted directories holding a space
+        dict(real("paths settings", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+             settings=PATHS_SETTINGS),
+        installed("settings", INSTALLED_SETTINGS),
+    ]
+
+
 def run(mkn, case):
     """has/lacks/once look at stdout and stderr together; "stdout", when given, is all of stdout"""
-    separate = "stdout" in case
+    separate = "stdout" in case or "lines" in case  # lines: stdout's alone
     with tempfile.TemporaryDirectory() as home:
         cwd, args = case["cwd"], case["args"]
         if case.get("copy"):  # a real build: in a copy, so nothing is written under test/
@@ -329,10 +402,15 @@ def run(mkn, case):
             args = [*args, "-x", settings]
         env = None
         for b in case.get("before") or ():
-            x = ["-x", settings] if "settings" in case else []
+            x = ["-x", settings] if "settings" in case and case.get("before_settings", True) else []
             pre = subprocess.run([mkn, *b, *x], cwd=cwd, capture_output=True, text=True)
             if pre.returncode:
                 return [f"before {' '.join(b)}: exit {pre.returncode}"], pre.stdout + pre.stderr
+        if build := case.get("build"):  # with the case's settings file
+            x = ["-x", settings] if "settings" in case else []
+            pre = subprocess.run([mkn, *build, *x], cwd=cwd, capture_output=True, text=True)
+            if pre.returncode:
+                return [f"{' '.join(build)}: exit {pre.returncode}"], pre.stdout + pre.stderr
         if edit := case.get("edit"):
             path = os.path.join(cwd, edit[0])
             with open(path) as f:
@@ -364,7 +442,9 @@ def run(mkn, case):
     if case.get("slashes"):  # paths as "/" whatever the OS prints (Windows: "\\", "\\\\")
         out = out.replace("\\\\", "/").replace("\\", "/")
     errors = []
-    if separate and result.stdout.strip() != case["stdout"]:
+    whole = [line.strip() for line in result.stdout.splitlines()]
+    errors += [f"no line {line!r}" for line in case.get("lines", ()) if line not in whole]
+    if "stdout" in case and result.stdout.strip() != case["stdout"]:
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:
         errors.append(f"exit {result.returncode}, expected {'0' if case['ok'] else 'failure'}")

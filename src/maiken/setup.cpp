@@ -31,6 +31,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/dbg.hpp"
 #include "maiken/compiler/compilers.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
+#include "maiken/query.hpp"
 #include "maiken/scm.hpp"
 #include "maiken/regex.hpp"
 #include "maiken/property.hpp"
@@ -65,15 +67,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 namespace maiken {
-void sub_initializer(Application const& app, std::vector<YAML::Node> const& nodes) {
-  auto const& STR_NAME = Constants::STR_NAME;
-  auto const& STR_PARENT = Constants::STR_PARENT;
-  auto const& STR_SUB = Constants::STR_SUB;
-
-  auto const process = [&](auto n) {
-    if (n[STR_SUB] && n[STR_SUB].IsScalar()) {
-      auto const lines = mkn::kul::String::LINES(n[STR_SUB].Scalar());
-      for (auto const& input_line : lines) {
+void sub_initializer(Application const& app) {
+  for (auto const* keys : app.profileKeys())
+    if (keys->sub)
+      for (auto const& input_line : mkn::kul::String::LINES(*keys->sub))
         for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, input_line))) {
           auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
           mkn::kul::Dir const local{pInfo.local};
@@ -81,25 +78,6 @@ void sub_initializer(Application const& app, std::vector<YAML::Node> const& node
             SCMGetter::GET(local, pInfo.scm)
                 ->co(local.path(), SCMGetter::REPO(local, pInfo.scm), pInfo.version);
         }
-      }
-    }
-  };
-
-  std::string profile(app.profile());
-  profile = app.profile().size() ? app.profile() : app.project().root()[STR_NAME].Scalar();
-
-  bool c = true;
-  while (c) {
-    c = 0;
-    for (auto const& n : nodes) {
-      if (n[STR_NAME].Scalar() == profile) {
-        process(n);
-        profile = n[STR_PARENT] ? Properties::RESOLVE(app, n[STR_PARENT].Scalar()) : "";
-        c = !profile.empty();
-        break;
-      }
-    }
-  }
 }
 
 }  // namespace maiken
@@ -110,87 +88,72 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   if (su) return;
   su = 1;
 
-  if (scr.empty() && project().root()[STR_SCM])
-    scr = Properties::RESOLVE(*this, project().root()[STR_SCM].Scalar());
+  setupScm();
+  this->resolveProperties();
+  this->preSetupValidation();
+  setupBuildDir();
+  sub_initializer(*this);
+#if MKN_WITH_MKN_MOD
+  resolveModules();
+#endif
+  resolveDependencies();
+  addSettingsPaths();
+  this->populateMapsFromDependencies();
+  resolveFileTypes();
+  this->postSetupValidation();
+  resolveTargets();
+  resolveInstall();
+  applyConditionals();
+  resolveTests();
+}
+
+// scm: (else the project's name) and super:, after -u / -U updated the project
+void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
+  if (scr.empty() && project().schema().scm)
+    scr = Properties::RESOLVE(*this, *project().schema().scm);
   if (AppVars::INSTANCE().update() || AppVars::INSTANCE().fupdate()) {
     scmUpdate(AppVars::INSTANCE().fupdate());
     Projects::INSTANCE().reload(proj);
   }
   setSuper();
-  if (scr.empty()) scr = project().root()[STR_NAME].Scalar();
+  if (scr.empty()) scr = project().schema().name;
+}
 
-  this->resolveProperties();
-  this->preSetupValidation();
+// bin/<profile>, bin/build without one, bin/<-N>
+void maiken::Application::setupBuildDir() {
   std::string buildD = mkn::kul::Dir::JOIN(STR_BIN, p);
   if (p.empty()) buildD = mkn::kul::Dir::JOIN(STR_BIN, STR_BUILD);
   if (ro && AppVars::INSTANCE().nameOverride().size())  // -N
     buildD = mkn::kul::Dir::JOIN(STR_BIN, AppVars::INSTANCE().nameOverride());
   this->bd = mkn::kul::Dir(project().dir().join(buildD));
-  std::string profile(p);
+}
 
-  std::vector<YAML::Node> nodes;
-  if (profile.empty()) {
-    nodes.push_back(project().root());
-    profile = project().root()[STR_NAME].Scalar();
-  }
-  if (project().root()[STR_PROFILE])
-    for (std::size_t i = 0; i < project().root()[STR_PROFILE].size(); i++)
-      nodes.push_back(project().root()[STR_PROFILE][i]);
-
-  sub_initializer(*this, nodes);
-
-  auto getIfMissing = [&](YAML::Node const& n, bool const mod) {
-    mkn::kul::os::PushDir pushd(mkn::kul::env::CWD());
-    mkn::kul::Dir projectDir(resolveDepOrModDirectory(n, mod));
-    if (!projectDir.is()) loadDepOrMod(n, projectDir, mod);
-  };
-
-  bool c = 1;
 #if MKN_WITH_MKN_MOD
-  std::vector<YAML::Node> mod_nodes;
-  if (this->ro) modArgs(AppVars::INSTANCE().mods(), mod_nodes, getIfMissing);
-
-  while (c) {
-    c = 0;
-    for (auto const& n : nodes) {
-      if (n[STR_NAME].Scalar() != profile) continue;
-      if (n[STR_MOD]) {
-        if (n[STR_MOD].IsScalar()) {
-          for (auto const& mod_str : mkn::kul::String::LINES(n[STR_MOD].Scalar()))
-            modArgs(mod_str, mod_nodes, getIfMissing);
-        } else if (n[STR_MOD].IsSequence()) {
-          bool moreso = 1, stringo = 0;
-          for (auto const& mod : n[STR_MOD]) {
-            if (stringo && !mod.IsScalar()) KEXIT(1, "NO");
-            if (mod.IsScalar()) {
-              stringo = 1, moreso = 0;
-              for (auto const& mod_str : mkn::kul::String::LINES(mod.Scalar()))
-                modArgs(mod_str, mod_nodes, getIfMissing);
-            }
-          }
-          if (moreso) {
-            for (auto const& mod : n[STR_MOD]) getIfMissing(mod, 1);
-            popDepOrMod(n, modDeps, STR_MOD, 1);
-          }
-        } else {
-          KEXIT(1, "NO");
-        }
-      }
-      if (n[STR_IF_MOD] && n[STR_IF_MOD][MKN_KUL_STR(MKN_KUL_OS)]) {
-        for (auto const& mod : n[STR_IF_MOD][MKN_KUL_STR(MKN_KUL_OS)]) getIfMissing(mod, 1);
-        popDepOrMod(n[STR_IF_MOD], modDeps, MKN_KUL_STR(MKN_KUL_OS), 1);
-      }
-      profile = n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : "";
-      c = !profile.empty();
-      break;
+// -m, then each profile's mod: and if_mod:, each module's own dependencies resolved
+void maiken::Application::resolveModules() KTHROW(mkn::kul::Exception) {
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+  std::vector<schema::Mod> mod_specs;  // given as lines: -m, mod: lines
+  auto const lines = [&](std::string const& line) {
+    for (auto& spec : deps::mod_specs(*this, line)) {
+      deps::fetch_if_missing(*this, spec, 1);
+      mod_specs.push_back(std::move(spec));
     }
+  };
+  if (this->ro) lines(AppVars::INSTANCE().mods());
+  auto const mods = [&](schema::list_of<schema::Mod> const& list) {
+    if (list.index() == 0) {
+      for (auto const& spec : std::get<0>(list)) deps::fetch_if_missing(*this, spec, 1);
+      popDepOrMod(std::get<0>(list), modDeps, 1);
+    } else
+      for (auto const& s : std::get<1>(list))
+        for (auto const& line : mkn::kul::String::LINES(s)) lines(line);
+  };
+  for (auto const* keys : profileKeys()) {
+    if (keys->mod) mods(*keys->mod);
+    for (auto const& [key, list] : keys->if_mod)
+      if (key == os) mods(list);
   }
-
-  {
-    YAML::Node mod_node;
-    mod_node[STR_MOD] = mod_nodes;
-    popDepOrMod(mod_node, modDeps, STR_MOD, 1);
-  }
+  popDepOrMod(mod_specs, modDeps, 1);
 
   {
     auto depLevel(AppVars::INSTANCE().dependencyLevel());
@@ -200,115 +163,99 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
     }
     AppVars::INSTANCE().dependencyLevel(depLevel);
   }
+}
 #endif
 
-  std::vector<YAML::Node> with_nodes;
-  if (this->ro) withArgs(AppVars::INSTANCE().with(), with_nodes, getIfMissing, 0);
-  YAML::Node with_node;
-
-  c = 1;
-  profile = p.size() ? p : project().root()[STR_NAME].Scalar();
-  while (c) {
-    c = 0;
-    for (auto const& n : nodes) {
-      if (n[STR_NAME].Scalar() != profile) continue;
-      if (n[STR_WITH])
-        for (auto const& with_str : mkn::kul::cli::asArgs(n[STR_WITH].Scalar()))
-          withArgs(with_str, with_nodes, getIfMissing, 0);
-      if (n[STR_DEP]) {
-        if (n[STR_DEP].IsScalar())
-          for (auto const& with_str : mkn::kul::cli::asArgs(n[STR_DEP].Scalar()))
-            withArgs(with_str, with_nodes, getIfMissing, 1);
-        else if (n[STR_DEP].IsSequence())
-          for (auto const& dep : n[STR_DEP]) getIfMissing(dep, 0);
-        else
-          KEXCEPTION(STR_DEP, " is invalid type");
-      }
-
-      popDepOrMod(n, deps, STR_DEP, 0);
-      populateMaps(n);
-
-      if (n[STR_IF_DEP] && n[STR_IF_DEP][MKN_KUL_STR(MKN_KUL_OS)]) {
-        auto node = n[STR_IF_DEP][MKN_KUL_STR(MKN_KUL_OS)];
-        if (node.IsScalar()) {
-          for (auto const& with_str : mkn::kul::cli::asArgs(node.Scalar()))
-            withArgs(with_str, with_nodes, getIfMissing, 1);
-        } else if (node[STR_DEP].IsSequence()) {
-          for (auto const& dep : node) getIfMissing(dep, 0);
-          popDepOrMod(n[STR_IF_DEP], deps, MKN_KUL_STR(MKN_KUL_OS), 0);
-        } else
-          KEXCEPTION(STR_DEP, " is invalid type");
-      }
-      profile = n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : "";
-      c = !profile.empty();
-      break;
+// -w, then each profile's with:, dep: (and self:), its own keys (populateMaps) and if_dep:
+void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+  std::vector<schema::Mod> with_specs;  // given as lines: -w, with:, dep: lines
+  auto const lines = [&](std::string const& line, bool const dep) {
+    for (auto& with : deps::with_specs(*this, line, dep)) {
+      if (with.define) arg += *with.define;
+      deps::fetch_if_missing(*this, with.spec, 0);
+      with_specs.push_back(std::move(with.spec));
     }
+  };
+  if (this->ro) lines(AppVars::INSTANCE().with(), 0);
+  // a dep: list's maps, each fetched if missing; its lines to with_specs
+  auto const dep_maps = [&](schema::list_of<schema::Dep> const& list) {
+    std::vector<schema::Mod> maps;
+    if (list.index() == 0)
+      for (auto const& spec : std::get<0>(list)) {
+        deps::fetch_if_missing(*this, spec, 0);
+        maps.push_back(schema::Mod{spec});
+      }
+    else
+      for (auto const& s : std::get<1>(list))
+        for (auto const& with_str : mkn::kul::cli::asArgs(s)) lines(with_str, 1);
+    return maps;
+  };
+  std::vector<YAML::Node> nodes;  // profileKeys' nodes: the same walk
+  for (auto const& n : profileNodes()) nodes.push_back(n);
+  std::size_t i = 0;
+  for (auto const* keys : profileKeys()) {
+    if (keys->with)
+      for (auto const& with_str : mkn::kul::cli::asArgs(*keys->with)) lines(with_str, 0);
+    popDepOrMod(keys->dep ? dep_maps(*keys->dep) : std::vector<schema::Mod>{}, deps, 0, 0,
+                keys->self);
+    populateMaps(*keys, nodes.at(i++));
+    for (auto const& [key, list] : keys->if_dep)
+      if (key == os) popDepOrMod(dep_maps(list), deps, 0);
   }
+  popDepOrMod(with_specs, deps, 0, 1);
+}
 
-  with_node[STR_DEP] = with_nodes;
-  popDepOrMod(with_node, deps, STR_DEP, 0, 1);
+// the settings files' inc: and path: (resolved in each file: its own properties, -X), as
+//  split_paths: quotes group, backslashes are the path's
+void maiken::Application::addSettingsPaths() KTHROW(mkn::kul::Exception) {
+  namespace yaml = mkn::kul::yaml;
+  for (auto const& o :
+       settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | Paths{} | Resolve{}) {
+    mkn::kul::Dir const d(o.value);
+    if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", o.origin->file());
+    incs.emplace_back(d.real(), false);
+  }
+  for (auto const& o :
+       settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{} | Paths{} | Resolve{}) {
+    mkn::kul::Dir const d(o.value);
+    if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", o.origin->file());
+    paths.push_back(d.real());
+  }
+}
 
-  for (auto const* ptr : Settings::INSTANCE().chain())
-    if (auto const node = ptr->root()[STR_INC])
-      for (auto const& l : mkn::kul::String::LINES(node.Scalar()))
-        for (auto const& s : mkn::kul::cli::asArgs(l))
-          if (s.size()) {
-            mkn::kul::Dir d(Properties::RESOLVE(*ptr, s));  // the settings file's own, -X
-            if (d)
-              incs.push_back(std::make_pair(d.real(), false));
-            else
-              KEXIT(1, "include does not exist\n", d.path(), "\n", ptr->file());
-          }
-  for (auto const* ptr : Settings::INSTANCE().chain())
-    if (auto const node = ptr->root()[STR_PATH])
-      for (auto const& l : mkn::kul::String::LINES(node.Scalar()))
-        for (auto const& s : mkn::kul::cli::asArgs(l))
-          if (s.size()) {
-            mkn::kul::Dir d(Properties::RESOLVE(*ptr, s));  // the settings file's own, -X
-            if (d)
-              paths.push_back(d.real());
-            else
-              KEXIT(1, "library path does not exist\n", d.path(), "\n", ptr->file());
-          }
-
-  this->populateMapsFromDependencies();
-  std::vector<std::string> fileStrings{STR_ARCHIVER, STR_COMPILER, STR_LINKER};
-
-  for (auto const* ptr : Settings::INSTANCE().chain())
-    if (ptr->root()[STR_FILE])
-      for (auto const& c : ptr->root()[STR_FILE])
-        for (auto const& s : fileStrings)
-          for (auto const& t : mkn::kul::String::SPLIT(c[STR_TYPE].Scalar(), ':'))
-            if (fs[t].count(s) == 0 && c[s])
-              fs[t].insert(s, Properties::RESOLVE(*ptr, c[s].Scalar()));
+// each file type's tools, the first file of the chain giving one first
+void maiken::Application::resolveFileTypes() KTHROW(mkn::kul::Exception) {
+  for (auto const* settings : Settings::INSTANCE().chain())
+    for (auto const& file : settings->schema().file) {
+      auto const add = [&](std::string const& key, std::string const& tool) {
+        for (auto const& t : mkn::kul::String::SPLIT(file.type, ':'))
+          if (fs[t].count(key) == 0) fs[t].insert(key, Properties::RESOLVE(*settings, tool));
+      };
+      if (file.archiver) add(STR_ARCHIVER, *file.archiver);
+      add(STR_COMPILER, file.compiler);
+      if (file.linker) add(STR_LINKER, *file.linker);
+    }
 
   if (fs.empty()) {
     for (auto const* ptr : Settings::INSTANCE().chain())
       KOUT(NON) << "No file tag in Settings file: " << ptr->file();
     KEXIT(1, "No file types found, review settings.yaml files shown above");
   }
+}
 
-  this->postSetupValidation();
-  profile = p.size() ? p : project().root()[STR_NAME].Scalar();
+// mode, out, main, test and lang: each the profile's own, else the nearest parent's
+void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
   bool nm = 1;
-  c = 1;
-
-  while (c) {
-    c = 0;
-    for (auto const& n : nodes) {
-      if (n[STR_NAME].Scalar() != profile) continue;
-      if (n[STR_MODE] && nm) {
-        this->mode(compiler::mode_from(n[STR_MODE].Scalar()));
-        nm = 0;
-      }
-      if (out.empty() && n[STR_OUT]) out = Properties::RESOLVE(*this, n[STR_OUT].Scalar());
-      if (!main_ && n[STR_MAIN]) addMainLine(n[STR_MAIN].Scalar());
-      if (tests.empty() && n[STR_TEST]) tests = Project::populate_tests(n[STR_TEST]);
-      if (lang.empty() && n[STR_LANG]) lang = n[STR_LANG].Scalar();
-      profile = n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : "";
-      c = !profile.empty();
-      break;
+  for (auto const* keys : profileKeys()) {
+    if (keys->mode && nm) {
+      this->mode(compiler::mode_from(*keys->mode));
+      nm = 0;
     }
+    if (out.empty() && keys->out) out = Properties::RESOLVE(*this, *keys->out);
+    if (!main_ && keys->main) addMainLine(*keys->main);
+    if (tests.empty() && keys->test) tests = Project::populate_tests(*keys->test);
+    if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
   if (!main_ && lang.empty()) resolveLang();
@@ -327,99 +274,93 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   // a dependency that may be prebuilt is static unless a mode is stated, before if_arg / pub_arg
   //  keyed static: or shared: are read so its headers match the binary, e.g. no dllimport
   if (!ro && (!ms || m == compiler::Mode::NONE) && wantsPrebuilt()) m = compiler::Mode::STAT;
+}
 
-  profile = p.size() ? p : project().root()[STR_NAME].Scalar();
+// -i, else the first install: of the profile and its parents
+void maiken::Application::resolveInstall() KTHROW(mkn::kul::Exception) {
   if (ro && AppVars::INSTANCE().installOverride().size()) {  // -i, supercedes the install tag
     inst = mkn::kul::Dir(AppVars::INSTANCE().installOverride());
     if (!inst && !inst.mk()) KEXIT(1, "-i/--install is not a valid directory: " + inst.path());
     inst = mkn::kul::Dir(inst.real());
   }
-  c = 1;
-  while (c) {
-    c = 0;
-    for (auto const& n : nodes) {
-      if (n[STR_NAME].Scalar() != profile) continue;
-      if (inst.path().empty() && n[STR_INSTALL]) {
-        inst = mkn::kul::Dir(Properties::RESOLVE(*this, n[STR_INSTALL].Scalar()));
+  if (inst.path().empty())
+    for (auto const* keys : profileKeys())
+      if (keys->install) {
+        inst = mkn::kul::Dir(Properties::RESOLVE(*this, *keys->install));
         if (!inst && !inst.mk())
           KEXIT(1, "install tag is not a valid directory\n" + project().dir().path());
         inst = mkn::kul::Dir(inst.real());
+        break;
       }
+}
 
-      // pub: each matching value is a public argument unit, see addPublicArg
-      auto ifArgOrLnk = [&](auto const& n, auto const& nName, std::string& var,
-                            mkn::kul::hash::map::S2S& cVal, bool const pub = false) {
-        if (n[nName])
-          for (YAML::const_iterator it = n[nName].begin(); it != n[nName].end(); ++it) {
-            std::string left(it->first.Scalar());
-            if (left.find("_") != std::string::npos) {
-              if (left.substr(0, left.find("_")) == MKN_KUL_STR(MKN_KUL_OS))
-                left = left.substr(left.find("_") + 1);
-              else
-                continue;
-            }
-
-            std::stringstream ifArg_ss;
-            for (auto const& s : mkn::kul::cli::asArgs(it->second.Scalar()))
-              ifArg_ss << Properties::RESOLVE(*this, s) << " ";
-            auto ifArg = ifArg_ss.str();
-
-            bool isCVal = 0;
-            for (auto const& s : maiken::Compilers::INSTANCE().keys()) {
-              isCVal = (left == s);
-              if (isCVal) break;
-            }
-            if (isCVal) {
-              if (pub)
-                addPublicArg(left, ifArg);
-              else
-                cVal[left] = cVal[left] + ifArg;
-              continue;
-            }
-            auto trues = {lang.empty() && left == STR_BIN, !main_ && left == STR_LIB,
-                          m == compiler::Mode::SHAR && left == STR_SHARED,
-                          m == compiler::Mode::STAT && left == STR_STATIC,
-                          left == MKN_KUL_STR(MKN_KUL_OS)};
-
-            if (!std::any_of(trues.begin(), trues.end(), [](bool b) { return b; })) continue;
-            if (pub)
-              addPublicArg(ifArg);
-            else
-              var += ifArg;
-          }
-      };
-
-      ifArgOrLnk(n, STR_IF_ARG, arg, cArg);
-      if (n[STR_PUB_ARG] && n[STR_PUB_ARG].IsMap())  // keyed as if_arg
-        ifArgOrLnk(n, STR_PUB_ARG, arg, cArg, true);
-      ifArgOrLnk(n, STR_IF_LNK, lnk, cLnk);
-
-      auto if_inc_src = [&](auto const& node, auto str, auto fn) {
-        try {
-          if (node[str])
-            for (auto it = node[str].begin(); it != node[str].end(); ++it)
-              if (it->first.Scalar() == MKN_KUL_STR(MKN_KUL_OS))
-                for (auto const& s : mkn::kul::String::LINES(it->second.Scalar())) (this->*fn)(s);
-        } catch (mkn::kul::StringException const&) {
-          KEXIT(1, std::string(str) + " contains invalid bool value\n" + project().dir().path());
-        }
-      };
-
-      if_inc_src(n, STR_IF_INC, &maiken::Application::addIncludeLine);
-      if_inc_src(n, STR_IF_SRC, &maiken::Application::addSourceLine);
-
-      if (n[STR_IF_LIB])
-        for (YAML::const_iterator it = n[STR_IF_LIB].begin(); it != n[STR_IF_LIB].end(); ++it)
-          if (it->first.Scalar() == MKN_KUL_STR(MKN_KUL_OS))
-            for (auto const& s : mkn::kul::String::SPLIT(it->second.Scalar(), ' '))
-              if (s.size()) libs.push_back(Properties::RESOLVE(*this, s));
-
-      profile = n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : "";
-      c = !profile.empty();
-      break;
+// if_arg, if_link, a map pub_arg, if_inc, if_src and if_lib: the entries for this build
+void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
+  namespace yaml = mkn::kul::yaml;
+  std::string const os = MKN_KUL_STR(MKN_KUL_OS);
+  // keys of if_arg, if_link and a map pub_arg: [<os>_]<bin, lib, shared, static, an os or a
+  //  compiler>, another os's skipped; of if_inc, if_src and if_lib: an os
+  auto const is_os = [&](std::string const& key) { return key == os; };
+  auto const for_os = [&](std::string const& key) {
+    auto const at = key.find('_');
+    return at == std::string::npos || key.substr(0, at) == os;
+  };
+  auto const at =
+      [this](YAML::Node const n) -> mkn::kul::Generator<yaml::Found<Application const*>> {
+    co_yield yaml::Found<Application const*>{n, this};
+  };
+  // pub: each matching value is a public argument unit, see addPublicArg
+  auto const if_args = [&](YAML::Node const& n, std::string const& key, std::string& var,
+                           mkn::kul::hash::map::S2S& cVal, bool const pub = false) {
+    auto const& compilers = maiken::Compilers::INSTANCE().keys();
+    for (auto const& e : at(n) | yaml::Extract{key} | yaml::Entries{} | yaml::When{for_os}) {
+      auto const& k = e.value.key;
+      auto const left = k.find('_') == std::string::npos ? k : k.substr(k.find('_') + 1);
+      std::string ifArg;
+      for (auto const& s : mkn::kul::cli::asArgs(e.value.value.Scalar()))
+        ifArg += Properties::RESOLVE(*this, s) + " ";
+      if (std::find(compilers.begin(), compilers.end(), left) != compilers.end()) {
+        if (pub)
+          addPublicArg(left, ifArg);
+        else
+          cVal[left] = cVal[left] + ifArg;
+        continue;
+      }
+      bool const applies = (lang.empty() && left == STR_BIN) || (!main_ && left == STR_LIB) ||
+                           (m == compiler::Mode::SHAR && left == STR_SHARED) ||
+                           (m == compiler::Mode::STAT && left == STR_STATIC) || left == os;
+      if (!applies) continue;
+      if (pub)
+        addPublicArg(ifArg);
+      else
+        var += ifArg;
     }
-  }
+  };
+  auto const if_lines = [&](YAML::Node const& n, std::string const& key, auto const add) {
+    try {
+      for (auto const& o : at(n) | yaml::Extract{key} | yaml::Entries{} | yaml::When{is_os} |
+                               yaml::Values{} | yaml::Lines{})
+        (this->*add)(o.value);
+    } catch (mkn::kul::StringException const&) {
+      KEXIT(1, key + " contains invalid bool value\n" + project().dir().path());
+    }
+  };
 
+  for (auto const& n : profileNodes()) {
+    if_args(n, STR_IF_ARG, arg, cArg);
+    if_args(n, STR_PUB_ARG, arg, cArg, true);  // keyed as if_arg; a scalar pub_arg has no entries
+    if_args(n, STR_IF_LNK, lnk, cLnk);
+    if_lines(n, STR_IF_INC, &maiken::Application::addIncludeLine);
+    if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
+    // as split_paths: quotes group, backslashes are the path's
+    for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
+                             yaml::Values{} | yaml::Lines{} | Paths{} | Resolve{})
+      libs.push_back(o.value);
+  }
+}
+
+// test: files: those of a known type built to bin/<profile>/test, the rest as given
+void maiken::Application::resolveTests() {
   {
     mkn::kul::hash::map::S2S n_tests;
     mkn::kul::Dir testsD(buildDir().join("test"));

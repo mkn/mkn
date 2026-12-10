@@ -30,6 +30,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "maiken/graph.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/global.hpp"
 #include "maiken/project.hpp"
@@ -48,57 +49,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-void includeDependency(std::string const& s, std::string const& p,
-                       mkn::kul::hash::set::String& include) {
-  if (s == "+") {
-    include.insert(s);
-  } else {
-    for (auto profile : mkn::kul::String::SPLIT(p, ' ')) {
-      std::stringstream ss;
-      ss << s << "[" << profile << "]";
-      include.insert(ss.str());
-    }
-  }
-}
-
-void maiken::Application::parseDependencyString(std::string s,
-                                                mkn::kul::hash::set::String& include) {
-  mkn::kul::String::REPLACE_ALL(s, " ", "");
-  std::stringstream dep, pro;
-  bool lB = 0, rB = 0;
-  for (auto const& c : s) {
-    if (c == '[' && (lB || rB))
-      KEXIT(1, MKN_ERR_SQRBRKT_MISMATCH_DEP_CLI);
-    else if (c == '[' && !lB) {
-      if (dep.str().empty()) KEXIT(1, MKN_ERR_INVALID_DEP_CLI);
-      lB = 1;
-    } else if (c == ']') {
-      if (pro.str().empty()) KEXIT(1, MKN_ERR_INVALID_DEP_CLI);
-      lB = 0, rB = 1;
-      includeDependency(dep.str(), pro.str(), include);
-      pro.str(std::string());
-      dep.str(std::string());
-    } else if (c == ',') {
-      if (lB) {
-        includeDependency(dep.str(), pro.str(), include);
-        pro.str(std::string());
-      } else if (rB) {
-        rB = 0;
-      } else {
-        includeDependency(dep.str(), "@", include);
-        dep.str(std::string());
-      }
-    } else {
-      if (!lB)
-        dep << c;
-      else
-        pro << c;
-    }
-  }
-  if (!rB) includeDependency(dep.str(), "@", include);
-  if (lB) KEXIT(1, MKN_ERR_SQRBRKT_MISMATCH_DEP_CLI);
-}
-
 void maiken::Application::buildDepVec(std::string const& depVal) {
   mkn::kul::hash::set::String all, ignore, include;
   ignore.insert("+");
@@ -108,7 +58,7 @@ void maiken::Application::buildDepVec(std::string const& depVal) {
       AppVars::INSTANCE().dependencyLevel(mkn::kul::String::UINT16(depVal));
     } catch (mkn::kul::StringException const& e) {
       AppVars::INSTANCE().dependencyLevel(0);
-      parseDependencyString(depVal, include);
+      deps::parse_dependency_string(depVal, include);
     }
   }
 
@@ -123,7 +73,7 @@ void maiken::Application::buildDepVec(std::string const& depVal) {
   for (Application* ap : deps) {
     Application& a(*ap);
     a.buildDepVecRec(dePs, AppVars::INSTANCE().dependencyLevel(), i, include);
-    auto const name(a.project().root()[STR_NAME].Scalar());
+    auto const name(a.project().schema().name);
     std::stringstream ss;
     ss << name << "[" << (a.p.empty() ? "@" : a.p) << "]";
     if (AppVars::INSTANCE().dependencyLevel() || include.count(ss.str())) a.ig = 0;
@@ -166,7 +116,7 @@ void maiken::Application::buildDepVecRec(
     std::unordered_map<uint16_t, std::vector<Application*>>& dePs, int16_t ig, int16_t i,
     mkn::kul::hash::set::String const& inc) {
   for (auto* const a : deps) {
-    auto name = a->project().root()[STR_NAME].Scalar();
+    auto name = a->project().schema().name;
     std::stringstream ss;
     ss << name << "[" << (a->p.empty() ? name : a->p) << "]";
     if (ig > 0 || inc.count(name) || inc.count(ss.str())) a->ig = 0;
@@ -175,41 +125,39 @@ void maiken::Application::buildDepVecRec(
   }
 }
 
+namespace {
+template <typename T>
+bool add_missing(std::vector<T>& to, T const& v) {
+  if (std::find(to.begin(), to.end(), v) != to.end()) return false;
+  to.push_back(v);
+  return true;
+}
+}  // namespace
+
+// a dependency's public includes and library paths: its own and those it took from its own
 void maiken::Application::populateMapsFromDependencies() KTHROW(mkn::kul::Exception) {
-  for (auto depP = dependencies().rbegin(); depP != dependencies().rend(); ++depP) {
-    auto const& dep(**depP);
-
-    for (auto const& s : dep.includes())
-      if (s.second && std::find(includes().begin(), includes().end(), s) == includes().end())
-        incs.emplace_back(s.first, true);
-
-    for (std::string const& s : dep.libraryPaths())
-      if (std::find(libraryPaths().begin(), libraryPaths().end(), s) == libraryPaths().end())
-        paths.push_back(s);
+  for (auto const* dep : dependencyWalk(Walk::bottom_up)) {
+    for (auto const& inc : dep->includes())
+      if (inc.second) add_missing(incs, inc);
+    for (auto const& path : dep->libraryPaths()) add_missing(paths, path);
   }
 }
 
 std::string maiken::Application::compileArg() const {
   std::string out = arg;
-  std::vector<std::string> units = pubArgs;
-  for (auto const* dep : dependencies())
+  auto units = pubArgs;
+  for (auto const* dep : dependencyWalk(Walk::top_down))
     for (auto const& unit : dep->publicArgs())
-      if (std::find(units.begin(), units.end(), unit) == units.end()) {
-        units.emplace_back(unit);
-        out += unit;
-      }
+      if (add_missing(units, unit)) out += unit;
   return out;
 }
 
 mkn::kul::hash::map::S2S maiken::Application::compilerArgs() const {
   auto out = cArg;
   auto units = cPubArgs;
-  for (auto const* dep : dependencies())
+  for (auto const* dep : dependencyWalk(Walk::top_down))
     for (auto const& [compiler, dep_units] : dep->publicCompilerArgs())
       for (auto const& unit : dep_units)
-        if (auto& seen = units[compiler]; std::find(seen.begin(), seen.end(), unit) == seen.end()) {
-          seen.emplace_back(unit);
-          out[compiler] += unit;
-        }
+        if (add_missing(units[compiler], unit)) out[compiler] += unit;
   return out;
 }

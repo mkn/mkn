@@ -34,6 +34,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/dist.hpp"  // IWYU pragma: keep
 #include "mkn/kul/cpu.hpp"
 #include "maiken/app.hpp"
+#include "maiken/deps.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/global.hpp"
 #include "maiken/project.hpp"
@@ -58,6 +59,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <functional>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -138,6 +140,30 @@ class CLIHandler : public Constants {
   std::vector<mkn::kul::cli::Cmd> cmds() { return cmdV; }
 };
 }  // namespace maiken
+
+// CREATE's steps that only read the command line and set maiken's globals (AppVars, Settings)
+namespace maiken::cmdline {
+
+void set_verbosity(mkn::kul::cli::Args const& args);  // -V
+void version_exit(mkn::kul::cli::Args const& args);   // -v / -vv: print, exit
+void load_settings(mkn::kul::cli::Args const& args);  // -X, -x, the settings chain
+mkn::kul::File project_file(
+    mkn::kul::cli::Args const& args);  // -C, else ./mkn.yaml; the working dir
+// the project file's "#! <args>" line, when nothing but -C / -V is given
+std::optional<std::vector<std::string>> first_line_args(mkn::kul::cli::Args const& args,
+                                                        mkn::kul::File const& yml);
+std::vector<std::string> selected_profiles(mkn::kul::cli::Args const& args,
+                                           Project const& project);  // -p, "" for none
+void apply_build_options(mkn::kul::cli::Args const& args,
+                         std::size_t const profiles);     // -i -N -K -S -g -O -W -P -E ...
+void apply_run_options(mkn::kul::cli::Args const& args);  // -a -r -l -L -t -j
+void print_deps(std::vector<Application*> const& apps);   // each project's directory once, exit
+#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+void ping_nodes(mkn::kul::cli::Args const& args,
+                Application const& app);  // -n: the settings' dist: hosts
+#endif
+
+}  // namespace maiken::cmdline
 
 std::vector<maiken::Application*> maiken::Application::CREATE(int16_t argc, char* argv[])
     KTHROW(mkn::kul::Exception) {
@@ -274,211 +300,25 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     KTHROW(mkn::kul::Exception) {
   using namespace mkn::kul::cli;
 
-  auto help_exit = [&]() {
+  cmdline::set_verbosity(args);
+  if (args.has(STR_HELP)) {
     showHelp();
     KEXIT(0, "");
-  };
-
-  if (args.has(STR_VERBOSE)) {
-    try {
-      uint16_t level = mkn::kul::log::mode::INF;
-      if (args.get(STR_VERBOSE).size()) level = mkn::kul::String::UINT16(args.get(STR_VERBOSE));
-      if (level > mkn::kul::log::mode::TRC) KEXIT(1, "-V argument is invalid");
-      mkn::kul::LogMan::INSTANCE().setMode(static_cast<mkn::kul::log::mode>(level));
-    } catch (mkn::kul::StringException const& e) {
-      KEXIT(1, "-V argument is invalid");
-    }
   }
-
-  if (args.has(STR_HELP)) help_exit();
-
-  if (args.has(STR_VERSION)) {
-    KOUT(NON) << VERSION();
-    if (args.count(STR_VERSION) > 1) {
-      KOUT(NON) << BUILD_CONFIG();
-      try {  // a settings property: mkn.bin.key, settings that fail to load are not -vv's problem
-        Settings::writeDefault();
-        if (args.has(STR_SETTINGS)) Settings::SET(args.get(STR_SETTINGS));
-        AppVars::POST_CONSTRUCT();
-        if (auto const& key = AppVars::INSTANCE().properkeys().at("mkn.bin.key");
-            key != defaultBinKey()) {
-          std::string k = "mkn.bin.key (settings)";
-          mkn::kul::String::PAD(k, 34);
-          KOUT(NON) << "  " << k << ": " << key;
-        }
-      } catch (...) {
-      }
-    }
-    KEXIT(0, "");
-  }
-
-  // -X before the settings load: their properties, and the env: and paths using them, see it
-  if (args.has(STR_SETTINGS_PROPERTY))
-    each_override(args.get(STR_SETTINGS_PROPERTY), "settings property",
-                  [](auto const& k, auto const& v) {
-                    Properties::NOT_FIXED(k, "-X");
-                    AppVars::INSTANCE().settingsProperty(k, v);
-                  });
-
-  Settings::writeDefault();
-  if (args.has(STR_SETTINGS)) Settings::SET(args.get(STR_SETTINGS));
-  Settings::INSTANCE();  // or initialize default
-
-  AppVars::INSTANCE().quiet(args.has(STR_QUIET));
-
-  AppVars::POST_CONSTRUCT();
-  Settings::POST_CONSTRUCT();
-
+  cmdline::version_exit(args);
+  cmdline::load_settings(args);
   if (args.has(STR_INIT)) NewProject{};
 
-  std::optional<mkn::kul::File> yml_opt = find_mkn_file(args, STR_DIR);
-  if (!yml_opt) {
-    KOUT(NON) << "No mkn.yml file found, run 'mkn -h' or 'mkn init'";
-    KEXIT(0, "");
+  auto const yml = cmdline::project_file(args);
+  if (auto lineArgs = cmdline::first_line_args(args, yml)) {
+    std::vector<char*> lineV{const_cast<char*>(maiken::PROGRAM.c_str())};
+    for (auto& arg : *lineArgs) lineV.push_back(&arg[0]);
+    return CREATE(lineV.size(), &lineV[0]);
   }
-
-  auto& yml = *yml_opt;
-  mkn::kul::env::CWD(yml.dir());
-
-  // the mkn file's first line "#! <args>" runs when no args are given but -C (which project) and
-  //  -V (how much to log, already set)
-  if (args.size() == std::size_t{args.has(STR_DIR)} + std::size_t{args.has(STR_VERBOSE)}) {
-    std::string const s = get_first_line_of(yml);
-    if (s.size() > 3 && s.substr(0, 3) == "#! ") {
-      std::string line(s.substr(3));
-      if (!line.empty()) {
-        std::vector<std::string> lineArgs(mkn::kul::cli::asArgs(line));
-        std::vector<char*> lineV;
-        lineV.push_back(const_cast<char*>(maiken::PROGRAM.c_str()));
-        for (size_t i = 0; i < lineArgs.size(); i++) lineV.push_back(&lineArgs[i][0]);
-        return CREATE(lineV.size(), &lineV[0]);
-      }
-    }
-  }
-
   Project const& project(*Projects::INSTANCE().getOrCreate(yml));
+  auto const profiles = cmdline::selected_profiles(args, project);
+  cmdline::apply_build_options(args, profiles.size());
 
-  std::vector<std::string> profiles;
-  if (args.has(STR_PROFILE)) {
-    for (auto profile : mkn::kul::String::SPLIT(args.get(STR_PROFILE), ",")) {
-      bool f = 0;
-      if (profile == "@") {
-        profiles.emplace_back("");
-        continue;
-      }
-      bool wildcard = profile.rfind("*") == profile.size() - 1;
-      for (auto const& n : project.root()[STR_PROFILE]) {
-        std::string yProfile = n[STR_NAME].Scalar();
-        if (wildcard && yProfile.find(profile.substr(0, profile.rfind("*"))) == 0) {
-          profiles.emplace_back(yProfile);
-          f = 1;
-        } else if (!f)
-          f = yProfile == profile;
-
-        if (f && !wildcard) break;
-      }
-
-      if (!f) KEXIT(1, "profile does not exist: ", profile);
-      if (!wildcard) profiles.emplace_back(profile);
-    }
-  }
-  if (profiles.empty()) profiles.emplace_back("");
-
-  // before the root applications are made: their setup uses them
-  //  -i: every selected profile installs there, -N: one build directory, so one profile
-  if (args.has(STR_INSTALL)) AppVars::INSTANCE().installOverride(args.get(STR_INSTALL));
-  if (args.has(STR_NAME)) {
-    if (profiles.size() > 1) KEXIT(1, "-N/--name needs a single profile");
-    AppVars::INSTANCE().nameOverride(args.get(STR_NAME));
-  }
-
-  if (args.has(STR_DUMP)) AppVars::INSTANCE().dump(true);
-  if (args.has(STR_DRY_RUN)) AppVars::INSTANCE().dryRun(true);
-  if (args.has(STR_SHARED)) AppVars::INSTANCE().shar(true);
-  if (args.has(STR_STATIC)) AppVars::INSTANCE().stat(true);
-  if (AppVars::INSTANCE().shar() && AppVars::INSTANCE().stat())
-    KEXIT(1, "Cannot specify shared and static simultaneously");
-  if (args.has(STR_SCM_FUPDATE)) AppVars::INSTANCE().fupdate(true);
-  if (args.has(STR_SCM_UPDATE)) AppVars::INSTANCE().update(true);
-  if (args.has(STR_DEP)) AppVars::INSTANCE().dependencyLevel((std::numeric_limits<int16_t>::max)());
-
-#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
-  if (args.has(STR_NODES)) {
-    try {
-      AppVars::INSTANCE().nodes((std::numeric_limits<int16_t>::max)());
-      if (args.get(STR_NODES).size())
-        AppVars::INSTANCE().nodes(mkn::kul::String::UINT16(args.get(STR_NODES)));
-    } catch (mkn::kul::StringException const& e) {
-      KEXIT(1, "-n argument is invalid");
-    } catch (mkn::kul::Exception const& e) {
-      KEXIT(1, e.stack());
-    }
-  }
-#endif  // MKN_WITH_MKN_RAM) && MKN_WITH_IO_CEREAL
-
-  {
-    auto getSet = [args](std::string const& a, std::string const& e, uint16_t const& default_value,
-                         std::function<void(uint16_t const&)> const& func) {
-      if (args.has(a)) try {
-          if (args.get(a).size()) {
-            auto val(mkn::kul::String::UINT16(args.get(a)));
-            if (val > 9) KEXIT(1, e, " argument is invalid");
-            func(val);
-          } else
-            func(default_value);
-        } catch (mkn::kul::StringException const& e) {
-          KEXIT(1, "", e, " argument is invalid");
-        } catch (mkn::kul::Exception const& e) {
-          KEXIT(1, e.stack());
-        }
-    };
-
-    getSet(STR_DEBUG, "-g", 9,
-           std::bind((void (AppVars::*)(uint16_t const&))&AppVars::debug,
-                     std::ref(AppVars::INSTANCE()), std::placeholders::_1));
-    getSet(STR_OPT, "-O", 9,
-           std::bind((void (AppVars::*)(uint16_t const&))&AppVars::optimise,
-                     std::ref(AppVars::INSTANCE()), std::placeholders::_1));
-    getSet(STR_WARN, "-W", 8,
-           std::bind((void (AppVars::*)(uint16_t const&))&AppVars::warn,
-                     std::ref(AppVars::INSTANCE()), std::placeholders::_1));
-  }
-  {
-    // -P: a project's properties; maiken's own settings file properties are -X
-    if (args.has(STR_PROPERTY))
-      each_override(args.get(STR_PROPERTY), "property", [](auto const& k, auto const& v) {
-        if (Properties::SETTINGS_KEY(k))
-          KEXIT(1, "-P " + k + ": a settings file property, use -X " + k + "=" + v);
-        Properties::NOT_FIXED(k, "-P");
-        AppVars::INSTANCE().cliProperkey(k, v);
-      });
-    if (args.has(STR_ENV))
-      each_override(
-          args.get(STR_ENV), "environment",
-          std::bind((void (AppVars::*)(std::string const&, std::string const&))&AppVars::envVar,
-                    std::ref(AppVars::INSTANCE()), std::placeholders::_1, std::placeholders::_2));
-  }
-
-  std::vector<std::string> cmds = {{STR_CLEAN, STR_BUILD, STR_COMPILE, STR_LINK, STR_RUN, STR_TEST,
-                                    STR_DBG, STR_PACK, STR_MANIFEST}};
-  for (auto const& cmd : cmds)
-    if (args.has(cmd)) AppVars::INSTANCE().command(cmd);
-
-  if (args.has(STR_WITH)) AppVars::INSTANCE().with(args.get(STR_WITH));
-  if (args.has(STR_MOD)) AppVars::INSTANCE().mods(args.get(STR_MOD));
-
-  if (args.has(STR_WITHOUT)) {
-    AppVars::INSTANCE().without(args.get(STR_WITHOUT));
-    mkn::kul::hash::set::String wop;
-    try {
-      Application::parseDependencyString(AppVars::INSTANCE().without(), wop);
-    } catch (mkn::kul::Exception const& e) {
-      KEXIT(1, MKN_ERR_INVALID_WITHOUT_CLI);
-    }
-    AppVars::INSTANCE().withoutParsed(wop);
-  }
-
-  AppVars::INSTANCE().dependencyString(args.has(STR_DEP) ? args.get(STR_DEP) : "");
   std::vector<Application*> apps;
   // every selected profile is a root before any is set up: one that another depends on is set
   //  up as that dependency, and must already have the root's settings (e.g. -i)
@@ -509,61 +349,9 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     }
   }
 
-  if (args.has(STR_ARG)) AppVars::INSTANCE().args(args.get(STR_ARG));
-  if (args.has(STR_RUN_ARG)) AppVars::INSTANCE().runArgs(args.get(STR_RUN_ARG));
-  AppVars::INSTANCE().runArgs(AppVars::INSTANCE().runArgs() + " " + args.rest());
-  if (args.has(STR_LINKER)) AppVars::INSTANCE().linker(args.get(STR_LINKER));
-  if (args.has(STR_ALINKER)) AppVars::INSTANCE().allinker(args.get(STR_ALINKER));
-  if (args.has(STR_THREADS)) {
-    try {
-      AppVars::INSTANCE().threads(mkn::kul::cpu::threads());
-      if (args.get(STR_THREADS).size())
-        AppVars::INSTANCE().threads(mkn::kul::String::UINT16(args.get(STR_THREADS)));
-    } catch (mkn::kul::StringException const& e) {
-      KEXIT(1, "-t argument is invalid");
-    } catch (mkn::kul::Exception const& e) {
-      KEXIT(1, e.stack());
-    }
-  }
-  if (mkn::kul::env::EXISTS("MKN_COMPILE_THREADS")) {
-    try {
-      AppVars::INSTANCE().threads(
-          mkn::kul::String::UINT16(mkn::kul::env::GET("MKN_COMPILE_THREADS")));
-    } catch (mkn::kul::StringException const& e) {
-      KEXIT(1, "MKN_COMPILE_THREADS is invalid");
-    } catch (mkn::kul::Exception const& e) {
-      KEXIT(1, e.stack());
-    }
-  }
-  if (AppVars::INSTANCE().dryRun()) AppVars::INSTANCE().threads(1);  // pointless
-  if (args.has(STR_JARG)) {
-    try {
-      YAML::Node node = YAML::Load(args.get(STR_JARG));
-      for (YAML::const_iterator it = node.begin(); it != node.end(); ++it)
-        for (auto const& s : mkn::kul::String::SPLIT(it->first.Scalar(), ':'))
-          AppVars::INSTANCE().jargs(s, it->second.Scalar());
-    } catch (std::exception const& e) {
-      KEXIT(1, "JSON args failed to parse");
-    }
-  }
-
-  auto printDeps = [&](std::vector<Application*> const& vec) {
-    std::vector<Application const*> v;
-    for (auto app = vec.rbegin(); app != vec.rend(); ++app) {
-      std::string const& s((*app)->project().dir().real());
-      auto it = std::find_if(v.begin(), v.end(),
-                             [&s](Application const* a) { return a->project().dir().real() == s; });
-      if (it == v.end()) v.push_back(*app);
-    }
-    for (auto* app : v) KOUT(NON) << app->project().dir();
-    KEXIT(0, "");
-  };
-
-  if (args.has(STR_DEPS))
-    for (auto a : apps) printDeps(a->deps);
-  if (args.has(STR_MODS))
-    for (auto a : apps) printDeps(a->modDeps);
-
+  cmdline::apply_run_options(args);
+  if (args.has(STR_DEPS)) cmdline::print_deps(apps[0]->deps);
+  if (args.has(STR_MODS)) cmdline::print_deps(apps[0]->modDeps);
   if (args.has(STR_INC)) {
     for (auto a : apps)
       for (auto const& p : a->includes()) KOUT(NON) << p.first;
@@ -577,7 +365,7 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     };
     for (auto a : apps) {
       print_srcs(a);
-      for (auto app = a->deps.rbegin(); app != a->deps.rend(); ++app) print_srcs((*app));
+      for (auto const* app : a->dependencyWalk(Application::Walk::bottom_up)) print_srcs(app);
     }
     KEXIT(0, "");
   }
@@ -596,38 +384,314 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
   }
 
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
-  if (AppVars::INSTANCE().nodes()) {
-    maiken::dist::RemoteCommandManager::INST().build_hosts(Settings::INSTANCE());
-    auto& hosts(maiken::dist::RemoteCommandManager::INST().hosts());
-    if (hosts.empty()) KEXCEPTION("Settings file has no hosts configured");
-    size_t threads =
-        (hosts.size() < AppVars::INSTANCE().nodes()) ? hosts.size() : AppVars::INSTANCE().nodes();
-    // ping nodes and set active
-    auto ping = [&](maiken::dist::Host const& host) {
-      auto post = std::make_unique<maiken::dist::Post>(
-          maiken::dist::RemoteCommandManager::INST().build_setup_query(*apps[0], args));
-      post->send(host);
-      int status = 0;
-      std::string message;
-      try {  // the body as sent: up to a NUL the transport may leave after it
-        auto const reply = YAML::Load(post->body().substr(0, post->body().find('\0')));
-        if (reply["status"]) status = reply["status"].as<int>();
-        if (reply["message"]) message = reply["message"].as<std::string>();
-      } catch (std::exception const&) {
-        KEXIT(1, "node ", host.host(), " sent an unreadable reply:\n", post->body());
-      }
-      if (status) KEXIT(1, "node ", host.host(), " refused the build: ", message);
-    };
-    mkn::kul::ThreadPool<> ctp(threads);
-    std::exception_ptr exp;
-    auto pingex = [&](mkn::kul::Exception const& e) {
-      ctp.stop();
-      throw e;
-    };
-    for (size_t i = 0; i < threads; i++) ctp.async(std::bind(ping, std::ref(hosts[i])), pingex);
-    ctp.finish().join();
-    ctp.rethrow();
-  }
-#endif  //  MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+  if (AppVars::INSTANCE().nodes()) cmdline::ping_nodes(args, *apps[0]);
+#endif
   return apps;
 }
+
+void maiken::cmdline::set_verbosity(mkn::kul::cli::Args const& args) {
+  if (args.has(Constants::STR_VERBOSE)) {
+    try {
+      uint16_t level = mkn::kul::log::mode::INF;
+      if (args.get(Constants::STR_VERBOSE).size())
+        level = mkn::kul::String::UINT16(args.get(Constants::STR_VERBOSE));
+      if (level > mkn::kul::log::mode::TRC) KEXIT(1, "-V argument is invalid");
+      mkn::kul::LogMan::INSTANCE().setMode(static_cast<mkn::kul::log::mode>(level));
+    } catch (mkn::kul::StringException const& e) {
+      KEXIT(1, "-V argument is invalid");
+    }
+  }
+}
+
+void maiken::cmdline::version_exit(mkn::kul::cli::Args const& args) {
+  if (args.has(Constants::STR_VERSION)) {
+    KOUT(NON) << Application::VERSION();
+    if (args.count(Constants::STR_VERSION) > 1) {
+      KOUT(NON) << Application::BUILD_CONFIG();
+      try {  // a settings property: mkn.bin.key, settings that fail to load are not -vv's problem
+        Settings::writeDefault();
+        if (args.has(Constants::STR_SETTINGS)) Settings::SET(args.get(Constants::STR_SETTINGS));
+        AppVars::POST_CONSTRUCT();
+        if (auto const& key = AppVars::INSTANCE().properkeys().at("mkn.bin.key");
+            key != defaultBinKey()) {
+          std::string k = "mkn.bin.key (settings)";
+          mkn::kul::String::PAD(k, 34);
+          KOUT(NON) << "  " << k << ": " << key;
+        }
+      } catch (...) {
+      }
+    }
+    KEXIT(0, "");
+  }
+}
+
+void maiken::cmdline::load_settings(mkn::kul::cli::Args const& args) {
+  // -X before the settings load: their properties, and the env: and paths using them, see it
+  if (args.has(Constants::STR_SETTINGS_PROPERTY))
+    each_override(args.get(Constants::STR_SETTINGS_PROPERTY), "settings property",
+                  [](auto const& k, auto const& v) {
+                    Properties::NOT_FIXED(k, "-X");
+                    AppVars::INSTANCE().settingsProperty(k, v);
+                  });
+
+  Settings::writeDefault();
+  if (args.has(Constants::STR_SETTINGS)) Settings::SET(args.get(Constants::STR_SETTINGS));
+  Settings::INSTANCE();  // or initialize default
+
+  AppVars::INSTANCE().quiet(args.has(Constants::STR_QUIET));
+
+  AppVars::POST_CONSTRUCT();
+  Settings::POST_CONSTRUCT();
+}
+
+auto maiken::cmdline::project_file(mkn::kul::cli::Args const& args) -> mkn::kul::File {
+  std::optional<mkn::kul::File> yml_opt = find_mkn_file(args, Constants::STR_DIR);
+  if (!yml_opt) {
+    KOUT(NON) << "No mkn.yml file found, run 'mkn -h' or 'mkn init'";
+    KEXIT(0, "");
+  }
+
+  auto& yml = *yml_opt;
+  mkn::kul::env::CWD(yml.dir());
+  return yml;
+}
+
+auto maiken::cmdline::first_line_args(mkn::kul::cli::Args const& args, mkn::kul::File const& yml)
+    -> std::optional<std::vector<std::string>> {
+  // the mkn file's first line "#! <args>" runs when no args are given but -C (which project) and
+  //  -V (how much to log, already set)
+  if (args.size() ==
+      std::size_t{args.has(Constants::STR_DIR)} + std::size_t{args.has(Constants::STR_VERBOSE)}) {
+    std::string const s = get_first_line_of(yml);
+    if (s.size() > 3 && s.substr(0, 3) == "#! ")
+      if (std::string const line(s.substr(3)); !line.empty()) return mkn::kul::cli::asArgs(line);
+  }
+  return std::nullopt;
+}
+
+auto maiken::cmdline::selected_profiles(mkn::kul::cli::Args const& args, Project const& project)
+    -> std::vector<std::string> {
+  std::vector<std::string> profiles;
+  if (args.has(Constants::STR_PROFILE)) {
+    for (auto profile : mkn::kul::String::SPLIT(args.get(Constants::STR_PROFILE), ",")) {
+      bool f = 0;
+      if (profile == "@") {
+        profiles.emplace_back("");
+        continue;
+      }
+      bool wildcard = profile.rfind("*") == profile.size() - 1;
+      for (auto const& n : project.schema().profile) {
+        std::string const& yProfile = n.name;
+        if (wildcard && yProfile.find(profile.substr(0, profile.rfind("*"))) == 0) {
+          profiles.emplace_back(yProfile);
+          f = 1;
+        } else if (!f)
+          f = yProfile == profile;
+
+        if (f && !wildcard) break;
+      }
+
+      if (!f) KEXIT(1, "profile does not exist: ", profile);
+      if (!wildcard) profiles.emplace_back(profile);
+    }
+  }
+  if (profiles.empty()) profiles.emplace_back("");
+  return profiles;
+}
+
+void maiken::cmdline::apply_build_options(mkn::kul::cli::Args const& args,
+                                          std::size_t const profiles) {
+  // before the root applications are made: their setup uses them
+  //  -i: every selected profile installs there, -N: one build directory, so one profile
+  if (args.has(Constants::STR_INSTALL))
+    AppVars::INSTANCE().installOverride(args.get(Constants::STR_INSTALL));
+  if (args.has(Constants::STR_NAME)) {
+    if (profiles > 1) KEXIT(1, "-N/--name needs a single profile");
+    AppVars::INSTANCE().nameOverride(args.get(Constants::STR_NAME));
+  }
+
+  if (args.has(Constants::STR_DUMP)) AppVars::INSTANCE().dump(true);
+  if (args.has(Constants::STR_DRY_RUN)) AppVars::INSTANCE().dryRun(true);
+  if (args.has(Constants::STR_SHARED)) AppVars::INSTANCE().shar(true);
+  if (args.has(Constants::STR_STATIC)) AppVars::INSTANCE().stat(true);
+  if (AppVars::INSTANCE().shar() && AppVars::INSTANCE().stat())
+    KEXIT(1, "Cannot specify shared and static simultaneously");
+  if (args.has(Constants::STR_SCM_FUPDATE)) AppVars::INSTANCE().fupdate(true);
+  if (args.has(Constants::STR_SCM_UPDATE)) AppVars::INSTANCE().update(true);
+  if (args.has(Constants::STR_DEP))
+    AppVars::INSTANCE().dependencyLevel((std::numeric_limits<int16_t>::max)());
+
+#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+  if (args.has(Constants::STR_NODES)) {
+    try {
+      AppVars::INSTANCE().nodes((std::numeric_limits<int16_t>::max)());
+      if (args.get(Constants::STR_NODES).size())
+        AppVars::INSTANCE().nodes(mkn::kul::String::UINT16(args.get(Constants::STR_NODES)));
+    } catch (mkn::kul::StringException const& e) {
+      KEXIT(1, "-n argument is invalid");
+    } catch (mkn::kul::Exception const& e) {
+      KEXIT(1, e.stack());
+    }
+  }
+#endif  // MKN_WITH_MKN_RAM) && MKN_WITH_IO_CEREAL
+
+  {
+    auto getSet = [args](std::string const& a, std::string const& e, uint16_t const& default_value,
+                         std::function<void(uint16_t const&)> const& func) {
+      if (args.has(a)) try {
+          if (args.get(a).size()) {
+            auto val(mkn::kul::String::UINT16(args.get(a)));
+            if (val > 9) KEXIT(1, e, " argument is invalid");
+            func(val);
+          } else
+            func(default_value);
+        } catch (mkn::kul::StringException const& e) {
+          KEXIT(1, "", e, " argument is invalid");
+        } catch (mkn::kul::Exception const& e) {
+          KEXIT(1, e.stack());
+        }
+    };
+
+    getSet(Constants::STR_DEBUG, "-g", 9,
+           std::bind((void (AppVars::*)(uint16_t const&))&AppVars::debug,
+                     std::ref(AppVars::INSTANCE()), std::placeholders::_1));
+    getSet(Constants::STR_OPT, "-O", 9,
+           std::bind((void (AppVars::*)(uint16_t const&))&AppVars::optimise,
+                     std::ref(AppVars::INSTANCE()), std::placeholders::_1));
+    getSet(Constants::STR_WARN, "-W", 8,
+           std::bind((void (AppVars::*)(uint16_t const&))&AppVars::warn,
+                     std::ref(AppVars::INSTANCE()), std::placeholders::_1));
+  }
+  {
+    // -P: a project's properties; maiken's own settings file properties are -X
+    if (args.has(Constants::STR_PROPERTY))
+      each_override(args.get(Constants::STR_PROPERTY), "property",
+                    [](auto const& k, auto const& v) {
+                      if (Properties::SETTINGS_KEY(k))
+                        KEXIT(1, "-P " + k + ": a settings file property, use -X " + k + "=" + v);
+                      Properties::NOT_FIXED(k, "-P");
+                      AppVars::INSTANCE().cliProperkey(k, v);
+                    });
+    if (args.has(Constants::STR_ENV))
+      each_override(
+          args.get(Constants::STR_ENV), "environment",
+          std::bind((void (AppVars::*)(std::string const&, std::string const&))&AppVars::envVar,
+                    std::ref(AppVars::INSTANCE()), std::placeholders::_1, std::placeholders::_2));
+  }
+
+  std::vector<std::string> cmds = {{Constants::STR_CLEAN, Constants::STR_BUILD,
+                                    Constants::STR_COMPILE, Constants::STR_LINK, Constants::STR_RUN,
+                                    Constants::STR_TEST, Constants::STR_DBG, Constants::STR_PACK,
+                                    Constants::STR_MANIFEST}};
+  for (auto const& cmd : cmds)
+    if (args.has(cmd)) AppVars::INSTANCE().command(cmd);
+
+  if (args.has(Constants::STR_WITH)) AppVars::INSTANCE().with(args.get(Constants::STR_WITH));
+  if (args.has(Constants::STR_MOD)) AppVars::INSTANCE().mods(args.get(Constants::STR_MOD));
+
+  if (args.has(Constants::STR_WITHOUT)) {
+    AppVars::INSTANCE().without(args.get(Constants::STR_WITHOUT));
+    mkn::kul::hash::set::String wop;
+    try {
+      deps::parse_dependency_string(AppVars::INSTANCE().without(), wop);
+    } catch (mkn::kul::Exception const& e) {
+      KEXIT(1, MKN_ERR_INVALID_WITHOUT_CLI);
+    }
+    AppVars::INSTANCE().withoutParsed(wop);
+  }
+
+  AppVars::INSTANCE().dependencyString(args.has(Constants::STR_DEP) ? args.get(Constants::STR_DEP)
+                                                                    : "");
+}
+
+void maiken::cmdline::apply_run_options(mkn::kul::cli::Args const& args) {
+  if (args.has(Constants::STR_ARG)) AppVars::INSTANCE().args(args.get(Constants::STR_ARG));
+  if (args.has(Constants::STR_RUN_ARG))
+    AppVars::INSTANCE().runArgs(args.get(Constants::STR_RUN_ARG));
+  AppVars::INSTANCE().runArgs(AppVars::INSTANCE().runArgs() + " " + args.rest());
+  if (args.has(Constants::STR_LINKER)) AppVars::INSTANCE().linker(args.get(Constants::STR_LINKER));
+  if (args.has(Constants::STR_ALINKER))
+    AppVars::INSTANCE().allinker(args.get(Constants::STR_ALINKER));
+  if (args.has(Constants::STR_THREADS)) {
+    try {
+      AppVars::INSTANCE().threads(mkn::kul::cpu::threads());
+      if (args.get(Constants::STR_THREADS).size())
+        AppVars::INSTANCE().threads(mkn::kul::String::UINT16(args.get(Constants::STR_THREADS)));
+    } catch (mkn::kul::StringException const& e) {
+      KEXIT(1, "-t argument is invalid");
+    } catch (mkn::kul::Exception const& e) {
+      KEXIT(1, e.stack());
+    }
+  }
+  if (mkn::kul::env::EXISTS("MKN_COMPILE_THREADS")) {
+    try {
+      AppVars::INSTANCE().threads(
+          mkn::kul::String::UINT16(mkn::kul::env::GET("MKN_COMPILE_THREADS")));
+    } catch (mkn::kul::StringException const& e) {
+      KEXIT(1, "MKN_COMPILE_THREADS is invalid");
+    } catch (mkn::kul::Exception const& e) {
+      KEXIT(1, e.stack());
+    }
+  }
+  if (AppVars::INSTANCE().dryRun()) AppVars::INSTANCE().threads(1);  // pointless
+  if (args.has(Constants::STR_JARG)) {
+    try {
+      auto const types = mkn::kul::dao::read<mkn::kul::dao::entries<std::string>>(
+          YAML::Load(args.get(Constants::STR_JARG)), "-j");
+      for (auto const& [keys, value] : types)
+        for (auto const& s : mkn::kul::String::SPLIT(keys, ':'))
+          AppVars::INSTANCE().jargs(s, value);
+    } catch (std::exception const& e) {
+      KEXIT(1, "JSON args failed to parse");
+    }
+  }
+}
+
+void maiken::cmdline::print_deps(std::vector<Application*> const& vec) {
+  std::vector<Application const*> v;
+  for (auto app = vec.rbegin(); app != vec.rend(); ++app) {
+    std::string const& s((*app)->project().dir().real());
+    auto it = std::find_if(v.begin(), v.end(),
+                           [&s](Application const* a) { return a->project().dir().real() == s; });
+    if (it == v.end()) v.push_back(*app);
+  }
+  for (auto* app : v) KOUT(NON) << app->project().dir();
+  KEXIT(0, "");
+}
+
+#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
+void maiken::cmdline::ping_nodes(mkn::kul::cli::Args const& args, Application const& app) {
+  maiken::dist::RemoteCommandManager::INST().build_hosts(Settings::INSTANCE());
+  auto& hosts(maiken::dist::RemoteCommandManager::INST().hosts());
+  if (hosts.empty()) KEXCEPTION("Settings file has no hosts configured");
+  size_t threads =
+      (hosts.size() < AppVars::INSTANCE().nodes()) ? hosts.size() : AppVars::INSTANCE().nodes();
+  // ping nodes and set active
+  auto ping = [&](maiken::dist::Host const& host) {
+    auto post = std::make_unique<maiken::dist::Post>(
+        maiken::dist::RemoteCommandManager::INST().build_setup_query(app, args));
+    post->send(host);
+    int status = 0;
+    std::string message;
+    try {  // the body as sent: up to a NUL the transport may leave after it; a map with an
+           //  integer status, 0 the only acceptance
+      auto const reply = YAML::Load(post->body().substr(0, post->body().find('\0')));
+      if (!reply.IsMap() || !reply["status"]) throw std::runtime_error("no status");
+      status = reply["status"].as<int>();
+      if (reply["message"]) message = reply["message"].as<std::string>();
+    } catch (std::exception const&) {
+      KEXIT(1, "node ", host.host(), " sent an unreadable reply:\n", post->body());
+    }
+    if (status) KEXIT(1, "node ", host.host(), " refused the build: ", message);
+  };
+  mkn::kul::ThreadPool<> ctp(threads);
+  std::exception_ptr exp;
+  auto pingex = [&](mkn::kul::Exception const& e) {
+    ctp.stop();
+    throw e;
+  };
+  for (size_t i = 0; i < threads; i++) ctp.async(std::bind(ping, std::ref(hosts[i])), pingex);
+  ctp.finish().join();
+  ctp.rethrow();
+}
+#endif

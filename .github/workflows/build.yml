@@ -67,7 +67,7 @@ jobs:
     steps:
     - uses: actions/checkout@v6
     - run: |
-        docker run --rm -e KLOG -e MKN_WITH_BIN -e MKN_VERSIONS -e MKN_GCC_PREFERRED=1 \
+        docker run --rm -e KLOG -e MKN_WITH_BIN -e MKN_VERSIONS -e MKN_KUL_GIT -e MKN_GCC_PREFERRED=1 \
           -v "$PWD:/w" -w /w alpine:latest sh -euc '
           apk add --no-cache bash g++ git linux-headers make python3
           git config --global --add safe.directory "*"
@@ -168,6 +168,6 @@ jobs:
         ./res/ci/nixish_setup.sh && make nix
         sudo cp mkn /usr/bin
         python3 -m pip install -r test/github/requirements.txt
-        mkn clean build -p github -dtOa "-fPIC -std=c++20"
+        mkn clean build -p github -dtOa "-fPIC -std=c++20" -P "$MKN_VERSIONS"
         ./test/github/test_github_api.sh
 

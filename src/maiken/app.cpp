@@ -70,7 +70,7 @@ maiken::Application* maiken::Applications::getOrNullptr(std::string const& proje
   Application* app = nullptr;
   for (auto const& p1 : m_apps)
     for (auto const& p2 : p1.second) {
-      if (p2.second->project().root()[STR_NAME].Scalar() == project) {
+      if (p2.second->project().schema().name == project) {
         if (dir != "" && dir != p2.second->project().dir().real())
           KEXIT(1, "Cannot deduce project version as",
                 " there are multiple versions in the dependency tree: ", project);
@@ -83,7 +83,7 @@ maiken::Application* maiken::Applications::getOrNullptr(std::string const& proje
   return app;
 }
 
-mkn::kul::env::Var maiken::Application::PARSE_ENV_NODE(YAML::Node const& n,
-                                                       Application const& app) {
-  return maiken::PARSE_ENV_NODE(n, app, app.project().file());
+mkn::kul::env::Var maiken::Application::PARSE_ENV_ENTRY(schema::EnvEntry const& entry,
+                                                        Application const& app) {
+  return maiken::PARSE_ENV_ENTRY(entry, app);
 }

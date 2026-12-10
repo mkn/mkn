@@ -1,0 +1,37 @@
+# each profile reaches b (and through it a, its public argument and include) another way, see
+#  test/run.py
+name: forms
+
+profile:
+- name: maps
+  main: main.cpp
+  dep:
+  - name: b
+    local: b
+
+- name: lines
+  main: main.cpp
+  dep: b&b
+
+- name: if_maps
+  main: main.cpp
+  if_dep:
+    nix:
+    - name: b
+      local: b
+    bsd:
+    - name: b
+      local: b
+    win:
+    - name: b
+      local: b
+
+- name: if_lines
+  main: main.cpp
+  if_dep:
+    nix: b&b
+    bsd: b&b
+    win: b&b
+
+- name: with  # -w b&b
+  main: main.cpp

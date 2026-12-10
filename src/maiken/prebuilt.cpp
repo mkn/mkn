@@ -304,7 +304,7 @@ bool maiken::Application::fetchPrebuilt(std::string const& tag, bool const remem
   auto const marker = out / ("." + stem + ".prebuilt");
   auto const miss = out / ".mkn.prebuilt.missing";  // remembered, not asked for again
   auto const stamp = tag + " " + commit + " " + key;
-  auto const name = project().root()[STR_NAME].Scalar();
+  auto const name = project().schema().name;
 
   if (!in_place(out, marker, stamp)) {
     if (remember && missed(miss, stamp, name)) return false;
@@ -348,15 +348,15 @@ void maiken::Application::buildDirectory(std::filesystem::path const& dir) {
 // named in settings bin:, or mkn.with.bin for every dependency
 bool maiken::Application::wantsPrebuilt() const {
   auto const with = AppVars::INSTANCE().properkeys().at("mkn.with.bin");
-  return Settings::INSTANCE().binaries().count(project().root()[STR_NAME].Scalar()) > 0 ||
-         with == "1" || with == "true";
+  return Settings::INSTANCE().binaries().count(project().schema().name) > 0 || with == "1" ||
+         with == "true";
 }
 
 // a dependency named in settings bin: uses that release, asking (or -q building) when it can't be
 //  used; with mkn.with.bin every other dependency uses its own version's release when there is one,
 //  else it's built as usual
 bool maiken::Application::usePrebuilt() {
-  auto const name = project().root()[STR_NAME].Scalar();
+  auto const name = project().schema().name;
   auto const& bins = Settings::INSTANCE().binaries();
   if (!wantsPrebuilt()) return false;
   auto const named = bins.count(name) > 0;
@@ -403,7 +403,7 @@ bool maiken::Application::usePrebuilt() {
 //  other entries are kept, each build of a release adds its own. What a GitHub release publishes
 //  for fetchPrebuilt(), every platform's entries merged into one file
 void maiken::Application::manifest() KTHROW(mkn::kul::Exception) {
-  auto const name = project().root()[STR_NAME].Scalar();
+  auto const name = project().schema().name;
   auto const mode = mkn::kul::lang::to_string(m);
   if (mode != "static" && mode != "shared")
     KEXIT(1, name, ": manifest needs a static or shared build, not ", mode);
@@ -468,7 +468,7 @@ void maiken::Application::manifest() KTHROW(mkn::kul::Exception) {
   }
   std::ofstream o(mf);
   o << "format: 1\nname: " << name << "\n";
-  if (auto const v = project().root()[STR_VERSION]) o << "version: " << v.Scalar() << "\n";
+  if (auto const& v = project().schema().version) o << "version: " << *v << "\n";
   if (!commit.empty()) o << "commit: " << commit << "\n";
   o << "bins:\n";
   for (auto const& [k, b] : bins) {

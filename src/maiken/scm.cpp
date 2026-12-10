@@ -101,11 +101,10 @@ void maiken::Application::scmUpdate(bool const& f) KTHROW(mkn::kul::scm::Excepti
       KOUT(NON) << "WARNING: ATTEMPTING SCM UPDATE, USER INTERACTION MAY BE "
                    "REQUIRED!";
 
-    std::string const& tscr(
-        !this->scr.empty() ? this->scr
-        : this->project().root()[STR_SCM]
-            ? Properties::RESOLVE(*this, this->project().root()[STR_SCM].Scalar())
-            : this->project().root()[STR_NAME].Scalar());
+    std::string const& tscr(!this->scr.empty() ? this->scr
+                            : this->project().schema().scm
+                                ? Properties::RESOLVE(*this, *this->project().schema().scm)
+                                : this->project().schema().name);
 
     scmUpdate(f, scm, SCMGetter::REPO(this->project().dir(), tscr, isMod));
     UpdateTracker::INSTANCE().add(this->project().dir().real());
@@ -115,9 +114,7 @@ void maiken::Application::scmUpdate(bool const& f) KTHROW(mkn::kul::scm::Excepti
 void maiken::Application::scmUpdate(bool const& f, mkn::kul::SCM const* scm, std::string const& url)
     KTHROW(mkn::kul::scm::Exception) {
   std::string const& ver(!this->scv.empty() ? this->scv
-                         : this->project().root()[STR_VERSION]
-                             ? this->project().root()[STR_VERSION].Scalar()
-                             : "");
+                                            : this->project().schema().version.value_or(""));
   bool c = true;
   if (!f) {
     KOUT(NON) << "CHECKING: " << this->project().dir().real() << " FROM " << url;

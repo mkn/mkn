@@ -1,0 +1,32 @@
+# if_* keys: this OS's apply, another's not, os_bin for a binary, lib not, a compiler's, pub_arg
+#  keyed as if_arg, if_inc and if_lib (through a property), see test/run.py (not on Windows)
+name: if_keys
+property:
+  lm: m
+
+profile:
+- name: base
+  if_arg:
+    nix: -DNIX
+    bsd: -DNIX
+    win: -DWIN
+    nix_bin: -DNIX_BIN
+    bsd_bin: -DNIX_BIN
+    win_bin: -DWIN_BIN
+    lib: -DLIBONLY
+    g++: -DCOMPILER
+    clang++: -DCOMPILER
+  pub_arg:
+    nix: -DPUBNIX
+    bsd: -DPUBNIX
+  if_inc:
+    nix: nixinc
+    bsd: nixinc
+    win: wininc
+  if_lib:
+    nix: ${lm}
+    bsd: ${lm}
+
+- name: exe
+  parent: base
+  main: main.cpp
