@@ -245,7 +245,6 @@ void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
     }
     if (out.empty() && keys->out) out = Properties::RESOLVE(*this, *keys->out);
     if (!main_ && keys->main) addMainLine(*keys->main);
-    if (tests.empty() && keys->test) tests = Project::populate_tests(*keys->test);
     if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
@@ -344,24 +343,11 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
   }
 }
 
-// test: files: those of a known type built to bin/<profile>/test, the rest as given
+// test:, read once the file types are known: the files of a type built are tests
 void maiken::Application::resolveTests() {
-  {
-    mkn::kul::hash::map::S2S n_tests;
-    mkn::kul::Dir testsD(buildDir().join("test"));
-    for (auto const& pair : tests) {
-      auto files = Regexer::RESOLVE(pair.first);
-      if (files.empty()) files.emplace_back(pair.first);
-      for (auto const& file : files) {
-        auto const fileType = file.substr(file.rfind(".") + 1);
-        if (fs.count(fileType) > 0) {
-          testsD.mk();
-          std::string name = mkn::kul::File(file).name();
-          n_tests.insert(file, name.substr(0, name.rfind(".")));
-        } else
-          n_tests.insert(file, file);
-      }
+  for (auto const* keys : profileKeys())  // the first profile with test:
+    if (keys->test) {
+      for (auto const& line : mkn::kul::String::LINES(*keys->test)) tests.add(line, this);
+      return;
     }
-    this->tests = n_tests;
-  }
 }

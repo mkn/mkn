@@ -282,7 +282,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<Application*> const& moduleDependencies() const { return modDeps; }
   std::vector<std::shared_ptr<ModuleLoader>> const& modules() const { return mods; }
   mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2S> const& files() const { return fs; }
-  mkn::kul::hash::map::S2S const& testFiles() const { return tests; }
+  std::vector<std::string> const& testFiles() const { return tests.values(); }
   std::vector<std::string> const& libraries() const { return libs.values(); }
   // libraries() with those of dependencies that -l can't find by name (non-default
   // lib_prefix/lib_ext, e.g. python extension modules) as paths, for gcc-like linkers.
@@ -396,7 +396,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::unordered_map<This const*, YAML::Node> modIArgs, modCArgs, modLArgs, modTArgs, modPArgs;
   maiken::Project const& proj;
   mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2S> fs;
-  mkn::kul::hash::map::S2S cArg, cLnk, ps, tests;
+  mkn::kul::hash::map::S2S cArg, cLnk, ps;
+  Parsed<TestParser> tests;
   std::vector<std::string> pubArgs;
   mkn::kul::hash::map::S2T<std::vector<std::string>> cPubArgs;
   mkn::kul::hash::map::S2T<mkn::kul::hash::set::String> args;

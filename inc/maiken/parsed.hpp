@@ -68,6 +68,7 @@ class Parsed {
   void push_front(value_type const& v);                   // first, wherever it was
   void move_back(value_type const& v);                    // last, wherever it was
   void replace(value_type const& from, value_type const& to);
+  void clear() { values_.clear(); }
 
   bool contains(value_type const& v) const { return find(v) != values_.end(); }
   std::size_t size() const { return values_.size(); }
@@ -130,6 +131,15 @@ struct SourceParser {
   static std::string const& key(value_type const& v) { return v.first.in; }
   static void merge(value_type& existing, value_type const& v);  // args given once
   static std::vector<std::string> patterns(std::string const& line, Application const& app);
+};
+
+// test:: String::WORDS, each a file or a regex (Regexer) of them: those of a type built (a
+//  compiler in the settings file), each a test's source; a file named, not there, an error
+struct TestParser {
+  using value_type = std::string;
+  static constexpr bool unique = true;
+  static std::vector<value_type> parse(std::string const& line, Application const& app);
+  static std::string const& key(value_type const& v) { return v; }
 };
 
 // src: skip:: String::WORDS, each an existing path (a directory: what is under it) or a regex

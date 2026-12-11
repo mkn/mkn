@@ -205,3 +205,22 @@ auto maiken::SkipParser::parse(std::string const& line, Application const& app)
   }
   return out;
 }
+
+auto maiken::TestParser::parse(std::string const& line, Application const& app)
+    -> std::vector<value_type> {
+  auto const built = [&](std::string const& file) {
+    return app.files().count(file.substr(file.rfind('.') + 1)) > 0;
+  };
+  std::vector<value_type> out;
+  for (auto const& word : mkn::kul::String::WORDS(line)) {
+    auto const pattern = Properties::RESOLVE(app, word);
+    auto const files = Regexer::RESOLVE(pattern);
+    for (auto const& file : files)
+      if (built(file)) out.push_back(mkn::kul::File(file).real());
+    if (!files.empty() || !built(pattern)) continue;
+    mkn::kul::File const f(pattern);
+    if (!f) KEXIT(1, "test does not exist\n", pattern, "\n", file_of(app));
+    out.push_back(f.real());
+  }
+  return out;
+}

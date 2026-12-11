@@ -17,3 +17,7 @@ profile:
 - name: pick # the whole name matched: not test_helper_one.cpp, nor test_backup.cpp/'s files
   mode: none
   test: test_(one|two).cpp
+
+- name: missing # a file named, not a pattern: it must exist
+  mode: none
+  test: test_none.cpp

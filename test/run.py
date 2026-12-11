@@ -323,6 +323,9 @@ CASES = [
           ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"]),
           ("pick", ["test_one.cpp", "test_two.cpp"],
            ["test_helper_one.cpp", "unrelated.cpp", "archived_test_one.cpp"])]],
+    dict(name="test: missing file", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "missing"], ok=False, has=["test does not exist", "test_none.cpp"],
+         lacks=[]),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),

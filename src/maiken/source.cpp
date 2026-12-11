@@ -189,11 +189,7 @@ maiken::Application::sourceMap() const {
 
 std::vector<maiken::Source> maiken::tests_for(Application const& app) {
   std::vector<maiken::Source> testV;
-  for (auto const& p : app.testFiles()) {
-    auto& file = p.first;
-    if (app.files().count(file.substr(file.rfind(".") + 1)) == 0) continue;
-    testV.emplace_back(mkn::kul::File(file).real());
-  }
+  for (auto const& file : app.testFiles()) testV.emplace_back(file);
   return testV;
 }
 
