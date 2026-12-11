@@ -71,7 +71,7 @@ void sub_initializer(Application const& app) {
   for (auto const* keys : app.profileKeys())
     if (keys->sub)
       for (auto const& input_line : mkn::kul::String::LINES(*keys->sub))
-        for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, input_line))) {
+        for (auto const& line : mkn::kul::String::WORDS(Properties::RESOLVE(app, input_line))) {
           auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
           mkn::kul::Dir const local{pInfo.local};
           if (!local)
@@ -188,7 +188,7 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
       }
     else
       for (auto const& s : std::get<1>(list))
-        for (auto const& with_str : mkn::kul::cli::asArgs(s)) lines(with_str, 1);
+        for (auto const& with_str : mkn::kul::String::WORDS(s)) lines(with_str, 1);
     return maps;
   };
   std::vector<YAML::Node> nodes;  // profileKeys' nodes: the same walk
@@ -196,7 +196,7 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   std::size_t i = 0;
   for (auto const* keys : profileKeys()) {
     if (keys->with)
-      for (auto const& with_str : mkn::kul::cli::asArgs(*keys->with)) lines(with_str, 0);
+      for (auto const& with_str : mkn::kul::String::WORDS(*keys->with)) lines(with_str, 0);
     popDepOrMod(keys->dep ? dep_maps(*keys->dep) : std::vector<schema::Mod>{}, deps, 0, 0,
                 keys->self);
     populateMaps(*keys, nodes.at(i++));

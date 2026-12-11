@@ -35,7 +35,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/settings.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/property.hpp"
-#include "mkn/kul/cli.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/except.hpp"
 #include "mkn/kul/lang/cpp/compilers.hpp"
@@ -109,7 +108,7 @@ static std::vector<std::string> super_names(
     return names;
   }
   for (auto const& line : mkn::kul::String::LINES(std::get<0>(super)))
-    for (auto const& name : mkn::kul::cli::asArgs(line))
+    for (auto const& name : mkn::kul::Dir::PARSE_LIST(line))
       if (!name.empty()) names.push_back(name);
   return names;
 }
@@ -210,15 +209,15 @@ maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml:
       return std::nullopt;
     });
     if (found)
-      for (auto const& r : mkn::kul::String::SPLIT(*found, ' ')) v.push_back(r);
-    for (auto const& r : mkn::kul::String::SPLIT(builtin, ' ')) v.push_back(r);
+      for (auto const& r : mkn::kul::String::WORDS(*found)) v.push_back(r);
+    for (auto const& r : mkn::kul::String::WORDS(builtin)) v.push_back(r);
     return v;
   };
   rrs = remotes(&schema::Repos::repo, MKN_REMOTE_REPO);
   rms = remotes(&schema::Repos::mod_repo, MKN_REMOTE_MOD);
   if (m_schema.compiler)
     for (auto const& [key, names] : m_schema.compiler->mask)
-      for (auto const& name : mkn::kul::String::SPLIT(names, ' '))
+      for (auto const& name : mkn::kul::String::WORDS(names))
         Compilers::INSTANCE().addMask(name, key);
 }
 

@@ -105,7 +105,7 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
     };
 
     if (depOrMod.profile) {
-      for (auto p : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, *depOrMod.profile), ' ')) {
+      for (auto p : mkn::kul::String::WORDS(Properties::RESOLVE(*this, *depOrMod.profile))) {
         if (p.empty()) continue;
         f = 0;
         if (p == "@")
@@ -139,7 +139,7 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
   for (auto const& depOrMod : specs) lam(depOrMod);
 
   if (!module && self)
-    for (auto const& split : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, *self), ' ')) {
+    for (auto const& split : mkn::kul::String::WORDS(Properties::RESOLVE(*this, *self))) {
       auto* app = Applications::INSTANCE().getOrCreate(project(), split);
       app->par = this;
       app->scr = scr;
