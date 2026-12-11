@@ -216,12 +216,13 @@ auto maiken::TestParser::parse(std::string const& line, Application const& app)
   std::vector<value_type> out;
   for (auto const& word : mkn::kul::String::WORDS(line)) {
     auto const pattern = Properties::RESOLVE(app, word);
-    if (Regexer::IS_PATTERN(pattern)) {  // matching nothing is no error
-      for (auto const& file : Regexer::RESOLVE(pattern))
-        if (built(file)) out.push_back(mkn::kul::File(file).real());
-      continue;
-    }
     mkn::kul::File const f(pattern);
+    if (Regexer::IS_PATTERN(pattern)) {
+      auto const files = Regexer::RESOLVE(pattern);
+      for (auto const& file : files)
+        if (built(file)) out.push_back(mkn::kul::File(file).real());
+      if (!files.empty() || !f) continue;  // matching nothing is no error, unless a file's name
+    }
     if (!f) KEXIT(1, "test does not exist\n", pattern, "\n", file_of(app));
     if (built(pattern)) out.push_back(f.real());
   }

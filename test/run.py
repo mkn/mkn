@@ -328,6 +328,8 @@ CASES = [
       for p, ext in [("missing", "cpp"), ("missing_unbuilt", "cp")]],
     dict(name="test: unmatched", cwd=os.path.join(TEST, "test_regex"),
          args=["build", "-R", "-p", "unmatched"], ok=True, has=[], lacks=["test does not exist"]),
+    dict(name="test: literal_parens", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "literal_parens"], ok=True, has=["test(lit).cpp"], lacks=[]),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),

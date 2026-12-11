@@ -38,3 +38,7 @@ profile:
 - name: win_missing
   mode: none
   test: dir\test_none.cpp
+
+- name: literal_parens # a pattern matching nothing, but a file's own name: that file
+  mode: none
+  test: test(lit).cpp
