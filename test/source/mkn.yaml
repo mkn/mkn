@@ -87,3 +87,19 @@ profile:
   src:
     paths: dir
     skip: '('
+
+# src: "<patterns>, [recurse], [args]": several patterns, the args (commas and all) for each
+- name: args_files
+  lang: c
+  src: dir/two.c named.S, -DSRC_ARGS -Wl,--as-needed
+
+- name: args_dir
+  lang: c
+  src: dir, 0, -DSRC_ARGS -Wl,--as-needed
+
+# a regex's backslash is the regex's
+- name: map_skip_escaped
+  lang: c
+  src:
+    paths: dir
+    skip: 'dir/.*\.S$'

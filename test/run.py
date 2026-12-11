@@ -238,6 +238,12 @@ CASES = [
     source("map_files", "c_S.yaml", ok=True, has=["named.S", "dir/two.c"]),
     source("map_skip_dir", "c.yaml", ok=True, has=["headers/two.c"], lacks=["dir/two.c", "asm.S"]),
     source("map_skip_regex", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
+    source("map_skip_escaped", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
+    # "<patterns>, [recurse], [args]": the args, commas and all, for each pattern's files
+    source("args_files", "c_S.yaml", ok=True,
+           has=["-DSRC_ARGS -Wl,--as-needed -MMD", "named.S", "dir/two.c"]),
+    source("args_dir", "c_S.yaml", ok=True,
+           has=["-DSRC_ARGS -Wl,--as-needed -MMD", "dir/asm.S", "dir/two.c"]),
     dict(  # the project file is read whole: a bad key in any profile refuses it
         name="source map_key c.yaml",
         cwd=os.path.join(TEST, "source", "key"),

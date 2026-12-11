@@ -35,7 +35,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/compiler/compilers.hpp"
 #include "maiken/project.hpp"
 #include "maiken/source.hpp"
-#include "mkn/kul/cli.hpp"
 #include "mkn/kul/except.hpp"
 #include "mkn/kul/lang/compiler.hpp"
 #include "mkn/kul/lang/cpp/compilers.hpp"
@@ -61,51 +60,6 @@ void maiken::Application::addMainLine(std::string const& o) KTHROW(mkn::kul::Exc
   if (v.size() == 0 || v.size() > 2) KEXIT(1, "main invalid format\n" + project().dir().path());
   mkn::kul::File f(Properties::RESOLVE(*this, v.front()));
   main_ = Source(f.real(), v.size() == 2 ? Properties::RESOLVE(*this, v[1]) : "");
-}
-
-void maiken::Application::addSourceLine(std::string const& s) KTHROW(mkn::kul::Exception) {
-  auto check_replace = [&](std::string const& str, bool recurse_dir, std::string args) {
-    auto it = std::find_if(srcs.begin(), srcs.end(), [&](std::pair<Source, bool> const& element) {
-      return element.first == Source(str);
-    });
-    if (it != srcs.end()) {
-      if (!(*it).first.args.empty())
-        KEXCEPT(maiken::Exception, "Source file being added twice: ", str, " ", (*it).first.args);
-      if ((*it).first.args.empty() && !args.empty()) srcs.erase(it);
-    }
-    srcs.emplace_back(Source(str, args), recurse_dir);
-  };
-  auto do_resolve = [&](std::string const& str, bool recurse_dir = true, std::string args = "") {
-    args = Properties::RESOLVE(*this, args);
-    std::string pResolved(Properties::RESOLVE(*this, str));
-    mkn::kul::Dir d(pResolved);
-    if (d.is())
-      check_replace(d.real(), recurse_dir, args);
-    else {
-      mkn::kul::File f(pResolved);
-      if (f)
-        check_replace(f.real(), false, args);
-      else {
-        auto regexResolved(Regexer::RESOLVE(pResolved));
-        if (regexResolved.empty())
-          KEXIT(1, "source does not exist\n" + str + "\n" + project().dir().path());
-        for (auto const& item : regexResolved) check_replace(item, false, args);
-      }
-    }
-  };
-
-  std::string o = s;
-  mkn::kul::String::TRIM(o);
-  if (o.find(',') == std::string::npos) {
-    for (auto const& str : mkn::kul::cli::asArgs(o)) do_resolve(str);
-  } else {
-    std::vector<std::string> v(mkn::kul::String::SPLIT(o, ","));
-    mkn::kul::Dir d(Properties::RESOLVE(*this, v[0]));
-    size_t max = d ? 3 : 2;
-    if (v.size() == 0 || v.size() > max)
-      KEXIT(1, "source invalid format\n" + project().dir().path());
-    do_resolve(v[0], d && mkn::kul::String::BOOL(v[1]), v.size() == max ? v[max - 1] : "");
-  }
 }
 
 namespace {
@@ -134,37 +88,22 @@ void maiken::Application::addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exc
         k != STR_SRC_PATHS && k != STR_SRC_FILES && k != STR_SRC_SKIP)
       KEXIT(1, "src: unknown key \"" + k + "\", expects paths, files or skip\n" + project().file());
 
-  auto const paths = [&](std::string const& line) {  // the paths of "<paths>, <recurse>, <args>"
-    std::vector<std::string> words;
-    for (auto const& w : mkn::kul::cli::asArgs(mkn::kul::String::SPLIT(line, ",")[0]))
-      words.push_back(Properties::RESOLVE(*this, w));
-    return words;
-  };
   if (n[STR_SRC_PATHS])
     for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_PATHS].Scalar())) {
-      for (auto const& p : paths(o))
+      for (auto const& p : SourceParser::patterns(o, *this))
         if (!mkn::kul::Dir(p).is())
           KEXIT(1, "src: paths: not a directory: " + p + "\n" + project().file());
-      addSourceLine(o);
+      srcs.add(o, this);
     }
   if (n[STR_SRC_FILES])
     for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_FILES].Scalar())) {
-      for (auto const& p : paths(o))
+      for (auto const& p : SourceParser::patterns(o, *this))
         if (mkn::kul::Dir(p).is())
           KEXIT(1, "src: files: a directory (paths: takes those): " + p + "\n" + project().file());
-      addSourceLine(o);
+      srcs.add(o, this);
     }
   if (n[STR_SRC_SKIP])
-    for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_SKIP].Scalar()))
-      for (auto const& w : mkn::kul::cli::asArgs(o)) {
-        auto const r = Properties::RESOLVE(*this, w);
-        if (mkn::kul::Dir const d(r); d.is())
-          skipPaths.push_back(d.real());
-        else if (mkn::kul::File const f(r); f)
-          skipPaths.push_back(f.real());
-        else
-          skipRegexes.push_back(r);
-      }
+    for (auto const& o : mkn::kul::String::LINES(n[STR_SRC_SKIP].Scalar())) skip.add(o, this);
 }
 
 mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2T<std::vector<maiken::Source>>>
@@ -184,23 +123,20 @@ maiken::Application::sourceMap() const {
   };
 
   // src: skip: an entry matching no source is an error (a typo would otherwise do nothing)
-  std::vector<std::regex> regexes;
-  for (auto const& r : skipRegexes) try {
-      regexes.emplace_back(r);
-    } catch (std::regex_error const& e) {
-      KEXIT(1, "src: skip: not a path, nor a regex: " + r + " (" + e.what() + ")\n" +
-                   project().file());
-    }
-  std::vector<bool> pathUsed(skipPaths.size()), regexUsed(regexes.size());
-  auto const skip = [&](std::string const& rl) {
+  auto const& skips = skip.values();
+  std::vector<std::optional<std::regex>> regexes;  // skips' regexes, none for a path
+  for (auto const& s : skips)
+    regexes.push_back(s.path ? std::nullopt : std::optional{std::regex(s.entry)});
+  std::vector<bool> used(skips.size());
+  auto const skipping = [&](std::string const& rl) {
     bool out = false;
-    for (std::size_t i = 0; i < skipPaths.size(); ++i)
-      if (rl == skipPaths[i] || rl.rfind(skipPaths[i] + mkn::kul::Dir::SEP(), 0) == 0)
-        out = pathUsed[i] = true;
     auto mini = mkn::kul::fsys::mini(rl);  // regexes see "/" on every OS
     std::replace(mini.begin(), mini.end(), '\\', '/');
-    for (std::size_t i = 0; i < regexes.size(); ++i)
-      if (std::regex_search(mini, regexes[i])) out = regexUsed[i] = true;
+    for (std::size_t i = 0; i < skips.size(); ++i)
+      if (skips[i].path
+              ? rl == skips[i].entry || rl.starts_with(skips[i].entry + mkn::kul::Dir::SEP())
+              : std::regex_search(mini, *regexes[i]))
+        out = used[i] = true;
     return out;
   };
 
@@ -213,7 +149,7 @@ maiken::Application::sourceMap() const {
       std::size_t skipped = 0;
       std::vector<std::string> unbuilt;
       for (auto& file : mkn::kul::fsys::files(in, {.recursive = sourceDir.second})) {
-        if (file.filename().string()[0] == '.' || skip(mkn::kul::fsys::real(file))) continue;
+        if (file.filename().string()[0] == '.' || skipping(mkn::kul::fsys::real(file))) continue;
         auto const ft = extension(file);
         if (fs.count(ft)) {
           files.emplace_back(std::move(file));
@@ -231,7 +167,7 @@ maiken::Application::sourceMap() const {
               project().file());
       }
     } else {  // a file named in src: is compiled
-      if (skip(mkn::kul::fsys::real(in))) continue;
+      if (skipping(mkn::kul::fsys::real(in))) continue;
       if (!fs.count(extension(in)))
         KEXIT(1, "Unable to handle source: \"" + in + "\" - type is not in file list\n",
               project().file());
@@ -244,12 +180,10 @@ maiken::Application::sourceMap() const {
       check_replace(rl, sourceDir.first.args, sm[extension(file)][dir]);
     }
   }
-  for (std::size_t i = 0; i < skipPaths.size(); ++i)
-    if (!pathUsed[i])
-      KEXIT(1, "src: skip: no source under " + skipPaths[i] + "\n" + project().file());
-  for (std::size_t i = 0; i < skipRegexes.size(); ++i)
-    if (!regexUsed[i])
-      KEXIT(1, "src: skip: no source matches " + skipRegexes[i] + "\n" + project().file());
+  for (std::size_t i = 0; i < skips.size(); ++i)
+    if (!used[i])
+      KEXIT(1, skips[i].path ? "src: skip: no source under " : "src: skip: no source matches ",
+            skips[i].entry, "\n", project().file());
   return sm;
 }
 

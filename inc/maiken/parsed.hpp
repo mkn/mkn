@@ -35,6 +35,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //  validated by Parser when added, errors naming the line's file) and literals (from modules, the
 //  command line, build directories) used as given
 
+#include "maiken/source.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -53,7 +55,7 @@ enum class Keep : std::uint8_t { generate, store };
 
 // Parser: parse(line, Application const& or Settings const&) the line's values (no overload: a
 //  file that can't have the line); key(value) what makes values the same; unique: a value
-//  already there is not added again
+//  already there is not added again, or, with merge(existing, value), merged into it
 template <typename Parser, Keep keep = Keep::store>
 class Parsed {
   static_assert(keep == Keep::store, "Keep::generate: not yet");
@@ -75,6 +77,13 @@ class Parsed {
   auto end() const { return values_.end(); }
 
  private:
+  static void merge(value_type&, value_type const&) {}  // the first kept
+  static void merge(value_type& existing, value_type const& v)
+    requires requires { Parser::merge(existing, v); }
+  {
+    Parser::merge(existing, v);
+  }
+
   auto find(value_type const& v) const;
   void erase(value_type const& v);
 
@@ -111,6 +120,31 @@ struct IncludeParser {
   static std::string const& key(value_type const& v) { return v.first; }
 };
 
+// src: / if_src / -A: "<patterns>, [recurse], [args]": patterns (String::WORDS) of files,
+//  directories or regexes (Regexer), recurse only when one is a directory; the rest, commas
+//  and all, compile arguments for each file
+struct SourceParser {
+  using value_type = std::pair<Source, bool>;  // source, recurse (a directory)
+  static constexpr bool unique = true;
+  static std::vector<value_type> parse(std::string const& line, Application const& app);
+  static std::string const& key(value_type const& v) { return v.first.in; }
+  static void merge(value_type& existing, value_type const& v);  // args given once
+  static std::vector<std::string> patterns(std::string const& line, Application const& app);
+};
+
+// src: skip:: String::WORDS, each an existing path (a directory: what is under it) or a regex
+struct Skip {
+  std::string entry;
+  bool path;
+};
+
+struct SkipParser {
+  using value_type = Skip;
+  static constexpr bool unique = true;
+  static std::vector<value_type> parse(std::string const& line, Application const& app);
+  static std::string const& key(value_type const& v) { return v.entry; }
+};
+
 }  // namespace maiken
 
 template <typename Parser, maiken::Keep keep>
@@ -120,7 +154,13 @@ void maiken::Parsed<Parser, keep>::add(std::string const& line, auto const* orig
 
 template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::push_back(value_type const& v) {
-  if (!Parser::unique || !contains(v)) values_.push_back(v);
+  if (!Parser::unique) return values_.push_back(v);
+  auto const it = std::find_if(values_.begin(), values_.end(),
+                               [&](auto const& e) { return Parser::key(e) == Parser::key(v); });
+  if (it == values_.end())
+    values_.push_back(v);
+  else
+    merge(*it, v);
 }
 
 template <typename Parser, maiken::Keep keep>

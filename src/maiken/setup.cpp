@@ -327,15 +327,6 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
         var += ifArg;
     }
   };
-  auto const if_lines = [&](YAML::Node const& n, std::string const& key, auto const add) {
-    try {
-      for (auto const& o : at(n) | yaml::Extract{key} | yaml::Entries{} | yaml::When{is_os} |
-                               yaml::Values{} | yaml::Lines{})
-        (this->*add)(o.value);
-    } catch (mkn::kul::StringException const&) {
-      KEXIT(1, key + " contains invalid bool value\n" + project().dir().path());
-    }
-  };
 
   for (auto const& n : profileNodes()) {
     if_args(n, STR_IF_ARG, arg, cArg);
@@ -344,7 +335,9 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
     for (auto const& o : at(n) | yaml::Extract{STR_IF_INC} | yaml::Entries{} | yaml::When{is_os} |
                              yaml::Values{} | yaml::Lines{})
       incs.add(o.value, o.origin);
-    if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
+    for (auto const& o : at(n) | yaml::Extract{STR_IF_SRC} | yaml::Entries{} | yaml::When{is_os} |
+                             yaml::Values{} | yaml::Lines{})
+      srcs.add(o.value, o.origin);
     for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
                              yaml::Values{} | yaml::Lines{})
       libs.add(o.value, o.origin);

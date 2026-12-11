@@ -38,7 +38,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/property.hpp"
 #include "maiken/query.hpp"
 #include "maiken/settings.hpp"
-#include "mkn/kul/cli.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/log.hpp"
 #include "mkn/kul/map.hpp"
@@ -154,15 +153,11 @@ void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node cons
     addPublicArg(o.value + " ");
   for (auto const& o : nodes() | Extract{STR_LINK} | Lines{} | Resolve{}) lnk += o.value + " ";
   for (auto const& o : nodes() | Extract{STR_INC} | Lines{}) incs.add(o.value, o.origin);
-  try {
-    for (auto const& src : nodes() | Extract{STR_SRC})
-      if (src.value.IsMap())
-        addSourceMap(src.value);
-      else if (src.value.IsScalar())
-        for (auto const& o : mkn::kul::String::LINES(src.value.Scalar())) addSourceLine(o);
-  } catch (mkn::kul::StringException const&) {
-    KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
-  }
+  for (auto const& src : nodes() | Extract{STR_SRC})
+    if (src.value.IsMap())
+      addSourceMap(src.value);
+    else if (src.value.IsScalar())
+      for (auto const& o : mkn::kul::String::LINES(src.value.Scalar())) srcs.add(o, this);
   for (auto const& o : nodes() | Extract{STR_PATH} | Lines{}) paths.add(o.value, o.origin);
   for (auto const& o : nodes() | Extract{STR_LIB} | Lines{}) libs.add(o.value, o.origin);
 

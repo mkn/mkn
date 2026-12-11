@@ -33,11 +33,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/app.hpp"
 #include "maiken/project.hpp"
 #include "maiken/property.hpp"
+#include "maiken/regex.hpp"
 #include "maiken/settings.hpp"
 #include "mkn/kul/except.hpp"
 #include "mkn/kul/os.hpp"
 #include "mkn/kul/string.hpp"
 
+#include <algorithm>
+#include <regex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -49,6 +52,25 @@ std::string file_of(maiken::Settings const& settings) { return settings.file(); 
 std::string trimmed(std::string s) {
   mkn::kul::String::TRIM(s);
   return s;
+}
+
+// the line's parts between commas outside quotes, at most max + 1: the last keeps the rest
+std::vector<std::string> split_commas(std::string const& line, std::size_t const max) {
+  std::vector<std::string> out(1);
+  char quote = 0;
+  for (char const c : line) {
+    if (quote) {
+      if (c == quote) quote = 0;
+    } else if (c == '"' || c == '\'') {
+      quote = c;
+    } else if (c == ',' && out.size() <= max) {
+      out.emplace_back();
+      continue;
+    }
+    out.back() += c;
+  }
+  for (auto& s : out) mkn::kul::String::TRIM(s);
+  return out;
 }
 
 // each path of the line, resolved in its file, an existing directory
@@ -117,5 +139,69 @@ auto maiken::IncludeParser::parse(std::string const& line, Settings const& setti
     -> std::vector<value_type> {
   std::vector<value_type> out;
   for (auto& d : directories(line, settings, "include")) out.emplace_back(std::move(d), false);
+  return out;
+}
+
+auto maiken::SourceParser::patterns(std::string const& line, Application const& app)
+    -> std::vector<std::string> {
+  std::vector<std::string> out;
+  for (auto const& word : mkn::kul::String::WORDS(split_commas(line, 1)[0]))
+    out.push_back(Properties::RESOLVE(app, word));
+  return out;
+}
+
+auto maiken::SourceParser::parse(std::string const& line, Application const& app)
+    -> std::vector<value_type> {
+  auto const pats = patterns(line, app);
+  bool const dirs = std::ranges::any_of(pats, [](auto const& p) { return mkn::kul::Dir(p).is(); });
+  auto const parts = split_commas(line, dirs ? 2 : 1);
+  bool recurse = true;
+  if (dirs && parts.size() > 1) try {
+      recurse = mkn::kul::String::BOOL(parts[1]);
+    } catch (mkn::kul::StringException const&) {
+      KEXIT(1, "source contains invalid bool value\n", line, "\n", file_of(app));
+    }
+  auto const args = parts.size() == (dirs ? 3u : 2u) ? Properties::RESOLVE(app, parts.back()) : "";
+
+  std::vector<value_type> out;
+  for (auto const& p : pats) {
+    if (mkn::kul::Dir const d(p); d.is())
+      out.emplace_back(Source(d.real(), args), recurse);
+    else if (mkn::kul::File const f(p); f)
+      out.emplace_back(Source(f.real(), args), false);
+    else {
+      auto const files = Regexer::RESOLVE(p);
+      if (files.empty()) KEXIT(1, "source does not exist\n", p, "\n", file_of(app));
+      for (auto const& file : files) out.emplace_back(Source(file, args), false);
+    }
+  }
+  return out;
+}
+
+void maiken::SourceParser::merge(value_type& existing, value_type const& v) {
+  if (!existing.first.args.empty())
+    KEXCEPT(maiken::Exception, "Source file being added twice: ", v.first.in, " ",
+            existing.first.args);
+  if (!v.first.args.empty()) existing = v;
+}
+
+auto maiken::SkipParser::parse(std::string const& line, Application const& app)
+    -> std::vector<value_type> {
+  std::vector<value_type> out;
+  for (auto const& word : mkn::kul::String::WORDS(line)) {
+    auto const r = Properties::RESOLVE(app, word);
+    if (mkn::kul::Dir const d(r); d.is())
+      out.push_back(Skip{d.real(), true});
+    else if (mkn::kul::File const f(r); f)
+      out.push_back(Skip{f.real(), true});
+    else {
+      try {
+        std::regex const check(r);
+      } catch (std::regex_error const& e) {
+        KEXIT(1, "src: skip: not a path, nor a regex: ", r, " (", e.what(), ")\n", file_of(app));
+      }
+      out.push_back(Skip{r, false});
+    }
+  }
   return out;
 }

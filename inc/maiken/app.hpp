@@ -195,7 +195,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void addCLIArgs(mkn::kul::cli::Args const& args);
   void findables();
 
-  void addSourceLine(std::string const& o) KTHROW(mkn::kul::Exception);
   // src: as a map: paths (directories), files, skip (paths or regexes the sources leave out)
   void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);
   void addMainLine(std::string const& o) KTHROW(mkn::kul::Exception);
@@ -288,7 +287,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   // libraries() with those of dependencies that -l can't find by name (non-default
   // lib_prefix/lib_ext, e.g. python extension modules) as paths, for gcc-like linkers.
   std::vector<std::string> linkLibraries() const;
-  std::vector<std::pair<Source, bool>> const& sources() const { return srcs; }
+  std::vector<std::pair<Source, bool>> const& sources() const { return srcs.values(); }
   std::vector<std::pair<std::string, bool>> const& includes() const { return incs.values(); }
   std::vector<std::string> const& libraryPaths() const { return paths.values(); }
   mkn::kul::hash::map::S2S const& properties() const { return ps; }
@@ -407,9 +406,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<std::string> compile_args;
   Parsed<LibraryParser> libs;
   Parsed<LibraryPathParser> paths;
-  std::vector<std::pair<maiken::Source, bool>> srcs;
-  // src: skip's entries: existing paths (a directory: what is under it) and regexes
-  std::vector<std::string> skipPaths, skipRegexes;
+  Parsed<SourceParser> srcs;
+  Parsed<SkipParser> skip;
   Parsed<IncludeParser> incs;
   mkn::kul::SCM const* scm = 0;
   std::vector<ProjectInfo> subs;
