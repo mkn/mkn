@@ -376,8 +376,31 @@ def installed(profile, settings=None):
 
 
 CASES += [installed("path")]
+PATHS_SETTINGS_WIN = """inc: '.\\inc\\ dir'
+path: '"lib dir\\nested\\" plain\\nested'
+file:
+- type: cpp:cxx:cc:c
+  archiver: lib
+  compiler: cl -DPATHS_SETTINGS
+  linker: link
+"""  # cl and link find MSVC's own headers and libraries through INCLUDE and LIB
 if OS == "win":  # unquoted backslashes, and one closing a quoted path
-    CASES += [real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"])]
+    CASES += [
+        real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"]),
+        # the settings file's inc: and path: with backslashes, "\ " a space (as mkn writes it)
+        dict(real("paths settings win", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+             settings=PATHS_SETTINGS_WIN),
+        installed("win"),
+        source("win_files", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "named.S", "dir/two.c"]),
+        source("win_dir", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "dir/asm.S", "dir/two.c"]),
+        source("win_skip", "c.yaml", ok=True, has=["dir/two.c", "headers/two.c"],
+               lacks=["asm.S"]),
+        dict(name="test: win", cwd=os.path.join(TEST, "test_regex"),
+             args=["build", "-R", "-p", "win"], ok=True, has=["test_three.cpp"], lacks=[]),
+        dict(name="test: win_missing", cwd=os.path.join(TEST, "test_regex"),
+             args=["build", "-R", "-p", "win_missing"], ok=False,
+             has=["test does not exist", "test_none.cpp"], lacks=[]),
+    ]
 PATHS_SETTINGS = """inc: '"inc dir"'
 path: '"lib dir" lib\\ dir'
 file:

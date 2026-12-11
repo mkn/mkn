@@ -97,6 +97,21 @@ profile:
   lang: c
   src: dir, 0, -DSRC_ARGS -Wl,--as-needed
 
+# win: a path's backslashes are the path's (a regex is split on "/" only)
+- name: win_files
+  lang: c
+  src: dir\two.c named.S, -DSRC_ARGS
+
+- name: win_dir
+  lang: c
+  src: .\dir, 0, -DSRC_ARGS
+
+- name: win_skip
+  lang: c
+  src:
+    paths: .\dir headers
+    skip: dir\asm.S
+
 # a regex's backslash is the regex's
 - name: map_skip_escaped
   lang: c

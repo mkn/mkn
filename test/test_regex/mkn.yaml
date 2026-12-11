@@ -29,3 +29,12 @@ profile:
 - name: unmatched # a pattern matching nothing: no tests, no error
   mode: none
   test: (nope_\w+).cpp
+
+# win: a named file's backslashes are its path's
+- name: win
+  mode: none
+  test: dir\test_three.cpp
+
+- name: win_missing
+  mode: none
+  test: dir\test_none.cpp
