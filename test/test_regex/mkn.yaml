@@ -21,3 +21,11 @@ profile:
 - name: missing # a file named, not a pattern: it must exist
   mode: none
   test: test_none.cpp
+
+- name: missing_unbuilt # named, of a type not built: still must exist
+  mode: none
+  test: test_none.cp
+
+- name: unmatched # a pattern matching nothing: no tests, no error
+  mode: none
+  test: (nope_\w+).cpp

@@ -63,11 +63,11 @@ class Parsed {
  public:
   using value_type = typename Parser::value_type;
 
-  void add(std::string const& line, auto const* origin);  // a schema line, from its file
-  void push_back(value_type const& v);                    // literals
-  void push_front(value_type const& v);                   // first, wherever it was
-  void move_back(value_type const& v);                    // last, wherever it was
-  void replace(value_type const& from, value_type const& to);
+  void add(std::string const& line, auto const* origin);       // a schema line, from its file
+  void push_back(value_type const& v);                         // literals
+  void push_front(value_type const& v);                        // first, wherever it was
+  void move_back(value_type const& v);                         // last, wherever it was
+  void replace(value_type const& from, value_type const& to);  // in from's place
   void clear() { values_.clear(); }
 
   bool contains(value_type const& v) const { return find(v) != values_.end(); }
@@ -86,7 +86,7 @@ class Parsed {
   }
 
   auto find(value_type const& v) const;
-  void erase(value_type const& v);
+  void erase_first(value_type const& v);
 
   std::vector<value_type> values_;
 };
@@ -119,6 +119,8 @@ struct IncludeParser {
   static std::vector<value_type> parse(std::string const& line, Application const& app);
   static std::vector<value_type> parse(std::string const& line, Settings const& settings);
   static std::string const& key(value_type const& v) { return v.first; }
+  // public if either is: a dependency's public include reaches dependents
+  static void merge(value_type& existing, value_type const& v) { existing.second |= v.second; }
 };
 
 // src: / if_src / -A: "<patterns>, [recurse], [args]": patterns (String::WORDS) of files,
@@ -129,12 +131,13 @@ struct SourceParser {
   static constexpr bool unique = true;
   static std::vector<value_type> parse(std::string const& line, Application const& app);
   static std::string const& key(value_type const& v) { return v.first.in; }
-  static void merge(value_type& existing, value_type const& v);  // args given once
+  static void merge(value_type& existing, value_type const& v);  // args once, recursive if either
   static std::vector<std::string> patterns(std::string const& line, Application const& app);
 };
 
 // test:: String::WORDS, each a file or a regex (Regexer) of them: those of a type built (a
-//  compiler in the settings file), each a test's source; a file named, not there, an error
+//  compiler in the settings file), each a test's source; a file named (not a regex) and missing
+//  an error, whatever its type
 struct TestParser {
   using value_type = std::string;
   static constexpr bool unique = true;
@@ -175,25 +178,29 @@ void maiken::Parsed<Parser, keep>::push_back(value_type const& v) {
 
 template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::push_front(value_type const& v) {
-  erase(v);
+  erase_first(v);
   values_.insert(values_.begin(), v);
 }
 
 template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::move_back(value_type const& v) {
-  erase(v);
+  erase_first(v);
   values_.push_back(v);
 }
 
 template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::replace(value_type const& from, value_type const& to) {
   if (Parser::key(from) == Parser::key(to)) return;
-  auto const it = std::find(values_.begin(), values_.end(), from);
+  auto const it = find(from);
   if (it == values_.end()) return;
-  if (Parser::unique && contains(to))
-    values_.erase(it);
-  else
-    *it = to;
+  auto const at = static_cast<std::size_t>(it - values_.begin());
+  values_[at] = to;  // to where from was searched
+  if (Parser::unique)
+    for (std::size_t i = 0; i < values_.size(); ++i)
+      if (i != at && Parser::key(values_[i]) == Parser::key(to)) {
+        values_.erase(values_.begin() + static_cast<std::ptrdiff_t>(i));
+        break;
+      }
 }
 
 template <typename Parser, maiken::Keep keep>
@@ -203,8 +210,8 @@ auto maiken::Parsed<Parser, keep>::find(value_type const& v) const {
 }
 
 template <typename Parser, maiken::Keep keep>
-void maiken::Parsed<Parser, keep>::erase(value_type const& v) {
-  std::erase_if(values_, [&](auto const& e) { return Parser::key(e) == Parser::key(v); });
+void maiken::Parsed<Parser, keep>::erase_first(value_type const& v) {
+  if (auto const it = find(v); it != values_.end()) values_.erase(it);
 }
 
 #endif  // MAIKEN_PARSED_HPP_

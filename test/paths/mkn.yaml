@@ -11,6 +11,7 @@ profile:
 - name: win
   main: main.cpp
   path: 'plain\nested "lib dir\nested\"'
+  inc: 'plain\nested "lib dir\nested\"'
 
 # inc: a quoted directory, as words and as "directory, public"
 - name: inc_words

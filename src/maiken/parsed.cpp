@@ -182,7 +182,9 @@ void maiken::SourceParser::merge(value_type& existing, value_type const& v) {
   if (!existing.first.args.empty())
     KEXCEPT(maiken::Exception, "Source file being added twice: ", v.first.in, " ",
             existing.first.args);
+  auto const recurse = existing.second || v.second;
   if (!v.first.args.empty()) existing = v;
+  existing.second = recurse;
 }
 
 auto maiken::SkipParser::parse(std::string const& line, Application const& app)
@@ -214,13 +216,14 @@ auto maiken::TestParser::parse(std::string const& line, Application const& app)
   std::vector<value_type> out;
   for (auto const& word : mkn::kul::String::WORDS(line)) {
     auto const pattern = Properties::RESOLVE(app, word);
-    auto const files = Regexer::RESOLVE(pattern);
-    for (auto const& file : files)
-      if (built(file)) out.push_back(mkn::kul::File(file).real());
-    if (!files.empty() || !built(pattern)) continue;
+    if (Regexer::IS_PATTERN(pattern)) {  // matching nothing is no error
+      for (auto const& file : Regexer::RESOLVE(pattern))
+        if (built(file)) out.push_back(mkn::kul::File(file).real());
+      continue;
+    }
     mkn::kul::File const f(pattern);
     if (!f) KEXIT(1, "test does not exist\n", pattern, "\n", file_of(app));
-    out.push_back(f.real());
+    if (built(pattern)) out.push_back(f.real());
   }
   return out;
 }
