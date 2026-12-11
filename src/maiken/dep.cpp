@@ -139,7 +139,7 @@ void maiken::Application::populateMapsFromDependencies() KTHROW(mkn::kul::Except
   for (auto const* dep : dependencyWalk(Walk::bottom_up)) {
     for (auto const& inc : dep->includes())
       if (inc.second) add_missing(incs, inc);
-    for (auto const& path : dep->libraryPaths()) add_missing(paths, path);
+    for (auto const& path : dep->libraryPaths()) paths.push_back(path);
   }
 }
 

@@ -216,12 +216,8 @@ void maiken::Application::addSettingsPaths() KTHROW(mkn::kul::Exception) {
     if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", o.origin->file());
     incs.emplace_back(d.real(), false);
   }
-  for (auto const& o :
-       settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{} | Paths{} | Resolve{}) {
-    mkn::kul::Dir const d(o.value);
-    if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", o.origin->file());
-    paths.push_back(d.real());
-  }
+  for (auto const& o : settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{})
+    paths.add(o.value, o.origin);
 }
 
 // each file type's tools, the first file of the chain giving one first

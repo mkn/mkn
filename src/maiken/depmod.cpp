@@ -163,8 +163,6 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
     }
     auto const& lib_dir = app.inst ? app.inst : app.buildDir();
     std::string _path(lib_dir.is() ? lib_dir.real() : lib_dir.path());  // not made yet: as named
-    if (app.sources().size() &&
-        std::find(app.paths.begin(), app.paths.end(), _path) == app.paths.end())
-      app.paths.push_back(_path);
+    if (app.sources().size()) app.paths.push_back(_path);
   }
 }

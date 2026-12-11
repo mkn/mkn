@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/context.hpp"
 // #include "maiken/except.hpp"
 #include "maiken/global.hpp"
+#include "maiken/parsed.hpp"
 #include "maiken/project.hpp"
 #include "maiken/source.hpp"
 #include "mkn/kul/os.hpp"
@@ -291,7 +292,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<std::string> linkLibraries() const;
   std::vector<std::pair<Source, bool>> const& sources() const { return srcs; }
   std::vector<std::pair<std::string, bool>> const& includes() const { return incs; }
-  std::vector<std::string> const& libraryPaths() const { return paths; }
+  std::vector<std::string> const& libraryPaths() const { return paths.values(); }
   mkn::kul::hash::map::S2S const& properties() const { return ps; }
   mkn::kul::hash::map::S2T<mkn::kul::hash::set::String> const& arguments() const { return args; }
 
@@ -408,7 +409,8 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<Application*> deps, modDeps, rdeps;
   std::vector<std::shared_ptr<ModuleLoader>> mods;
   std::vector<mkn::kul::env::Var> evs;
-  std::vector<std::string> compile_args, libs, paths;
+  std::vector<std::string> compile_args, libs;
+  Parsed<LibraryPathParser> paths;
   std::vector<std::pair<maiken::Source, bool>> srcs;
   // src: skip's entries: existing paths (a directory: what is under it) and regexes
   std::vector<std::string> skipPaths, skipRegexes;

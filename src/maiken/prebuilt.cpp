@@ -339,7 +339,7 @@ void maiken::Application::buildDirectory(std::filesystem::path const& dir) {
   bd = d;
   std::vector<Application*> apps{this};
   for (std::size_t i = 0; i < apps.size(); ++i) {
-    std::replace(apps[i]->paths.begin(), apps[i]->paths.end(), from, to);
+    apps[i]->paths.replace(from, to);
     for (auto* r : apps[i]->rdeps)
       if (std::find(apps.begin(), apps.end(), r) == apps.end()) apps.push_back(r);
   }

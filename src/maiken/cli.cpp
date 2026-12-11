@@ -59,7 +59,7 @@ void maiken::Application::addCLIArgs(mkn::kul::cli::Args const& args) {
         a.incs.push_back(std::make_pair(s, true));
     if (args.has(STR_FPATH))
       for (auto const& s : splitPathAndCheck(args.get(STR_FPATH), "front path"))
-        a.paths.insert(a.paths.begin(), s);
+        a.paths.push_front(s);
     if (args.has(STR_BPATH))
       for (auto const& s : splitPathAndCheck(args.get(STR_BPATH), "back path"))
         a.paths.push_back(s);

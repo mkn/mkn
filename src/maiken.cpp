@@ -167,12 +167,8 @@ void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node cons
   } catch (mkn::kul::StringException const&) {
     KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
   }
-  // path: and lib: as split_paths: quotes group, backslashes are the path's
-  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{} | Paths{} | Resolve{}) {
-    mkn::kul::Dir const d(o.value);
-    if (!d) KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
-    paths.push_back(d.real());
-  }
+  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{}) paths.add(o.value, o.origin);
+  // lib: as split_paths: quotes group, backslashes are the path's
   for (auto const& o : nodes() | Extract{STR_LIB} | Lines{} | Paths{} | Resolve{})
     for (auto const& lib : split_paths(o.value)) libs.push_back(lib);  // a property: several
 
