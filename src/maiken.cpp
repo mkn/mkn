@@ -153,11 +153,7 @@ void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node cons
        nodes() | Extract{STR_PUB_ARG} | Lines{} | Resolve{})  // a map: if_arg's form
     addPublicArg(o.value + " ");
   for (auto const& o : nodes() | Extract{STR_LINK} | Lines{} | Resolve{}) lnk += o.value + " ";
-  try {
-    for (auto const& o : nodes() | Extract{STR_INC} | Lines{}) addIncludeLine(o.value);
-  } catch (mkn::kul::StringException const&) {
-    KEXIT(1, "include contains invalid bool value\n" + project().dir().path());
-  }
+  for (auto const& o : nodes() | Extract{STR_INC} | Lines{}) incs.add(o.value, o.origin);
   try {
     for (auto const& src : nodes() | Extract{STR_SRC})
       if (src.value.IsMap())
@@ -168,9 +164,7 @@ void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node cons
     KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
   }
   for (auto const& o : nodes() | Extract{STR_PATH} | Lines{}) paths.add(o.value, o.origin);
-  // lib: as split_paths: quotes group, backslashes are the path's
-  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{} | Paths{} | Resolve{})
-    for (auto const& lib : split_paths(o.value)) libs.push_back(lib);  // a property: several
+  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{}) libs.add(o.value, o.origin);
 
   for (std::string const& s : libraryPaths())
     if (!mkn::kul::Dir(s).is())
@@ -183,45 +177,6 @@ void maiken::Application::cyclicCheck(std::vector<std::pair<std::string, std::st
   for (auto const& pa : apps) {
     if (project().dir() == pa.first && p == pa.second)
       KEXIT(1, "Cyclical dependency found\n" + project().dir().path());
-  }
-}
-
-void maiken::Application::addIncludeLine(std::string const& o) KTHROW(mkn::kul::Exception) {
-  auto add_if_missing = [&](std::pair<std::string, bool> p) {
-    auto it = std::find_if(
-        incs.begin(), incs.end(),
-        [&](std::pair<std::string, bool> const& element) { return element.first == p.first; });
-    if (it == incs.end()) incs.emplace_back(p);
-  };
-  if (o.find(',') == std::string::npos) {
-    for (auto const& s : mkn::kul::cli::asArgs(o))
-      if (s.size()) {
-        auto str(Properties::RESOLVE(*this, s));
-        mkn::kul::Dir d(str);
-        mkn::kul::File f(str);
-        if (d)
-          add_if_missing(std::make_pair(d.real(), true));
-        else if (f)
-          add_if_missing(std::make_pair(f.real(), false));
-        else {
-          KEXIT(1, "include does not exist\n" + str + "\n" + project().dir().path());
-        }
-      }
-  } else {
-    std::vector<std::string> v;
-    mkn::kul::String::SPLIT(o, ",", v);
-    if (v.size() == 0 || v.size() > 2)
-      KEXIT(1, "include invalid format\n" + project().dir().path());
-    auto str(Properties::RESOLVE(*this, v[0]));
-    mkn::kul::Dir d(str);
-    mkn::kul::File f(str);
-    if (d)
-      add_if_missing(std::make_pair(d.real(), mkn::kul::String::BOOL(v[1])));
-    else if (f)
-      KEXIT(1,
-            "include file does not support CSV syntax\n\t" + str + "\n" + project().dir().path());
-    else
-      KEXIT(1, "include does not exist\n" + d.path() + "\n" + project().dir().path());
   }
 }
 

@@ -206,16 +206,11 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   popDepOrMod(with_specs, deps, 0, 1);
 }
 
-// the settings files' inc: and path: (resolved in each file: its own properties, -X), as
-//  split_paths: quotes group, backslashes are the path's
+// the settings files' inc: and path:, resolved in each file (its own properties, -X)
 void maiken::Application::addSettingsPaths() KTHROW(mkn::kul::Exception) {
   namespace yaml = mkn::kul::yaml;
-  for (auto const& o :
-       settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | Paths{} | Resolve{}) {
-    mkn::kul::Dir const d(o.value);
-    if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", o.origin->file());
-    incs.emplace_back(d.real(), false);
-  }
+  for (auto const& o : settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{})
+    incs.add(o.value, o.origin);
   for (auto const& o : settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{})
     paths.add(o.value, o.origin);
 }
@@ -346,12 +341,13 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
     if_args(n, STR_IF_ARG, arg, cArg);
     if_args(n, STR_PUB_ARG, arg, cArg, true);  // keyed as if_arg; a scalar pub_arg has no entries
     if_args(n, STR_IF_LNK, lnk, cLnk);
-    if_lines(n, STR_IF_INC, &maiken::Application::addIncludeLine);
+    for (auto const& o : at(n) | yaml::Extract{STR_IF_INC} | yaml::Entries{} | yaml::When{is_os} |
+                             yaml::Values{} | yaml::Lines{})
+      incs.add(o.value, o.origin);
     if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
-    // as split_paths: quotes group, backslashes are the path's
     for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
-                             yaml::Values{} | yaml::Lines{} | Paths{} | Resolve{})
-      libs.push_back(o.value);
+                             yaml::Values{} | yaml::Lines{})
+      libs.add(o.value, o.origin);
   }
 }
 

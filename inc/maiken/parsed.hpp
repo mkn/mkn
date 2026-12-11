@@ -31,16 +31,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef MAIKEN_PARSED_HPP_
 #define MAIKEN_PARSED_HPP_
 
-// a member's values, read as its declaration says: Parsed<Parser> holds the schema lines it was
-//  given (each resolved in its origin, parsed and validated when added) and literals (from
-//  modules, the command line, build directories) used as given
+// a member's values, read as its declaration says: Parsed<Parser> takes schema lines (parsed and
+//  validated by Parser when added, errors naming the line's file) and literals (from modules, the
+//  command line, build directories) used as given
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace maiken {
@@ -48,18 +47,13 @@ namespace maiken {
 class Application;
 class Settings;
 
-// the file whose properties resolve a value, named in its errors
-using Origin = std::variant<Application const*, Settings const*>;
-
-std::string resolve(Origin const& origin, std::string const& s);
-std::string origin_file(Origin const& origin);
-
 // store: the values kept, read many times or referenced (LinkDAO); generate: the lines read again
 //  each time (not yet: with the first member that needs it)
 enum class Keep : std::uint8_t { generate, store };
 
-// Parser: words(line) the line's words, value(word resolved, origin) one value (or an exit naming
-//  origin's file). Values are unique, the first kept
+// Parser: parse(line, Application const& or Settings const&) the line's values (no overload: a
+//  file that can't have the line); key(value) what makes values the same; unique: a value
+//  already there is not added again
 template <typename Parser, Keep keep = Keep::store>
 class Parsed {
   static_assert(keep == Keep::store, "Keep::generate: not yet");
@@ -67,12 +61,13 @@ class Parsed {
  public:
   using value_type = typename Parser::value_type;
 
-  void add(std::string const& line, Origin const& origin);  // a schema line
-  void push_back(value_type const& v);                      // literals
-  void push_front(value_type const& v);                     // first, wherever it was
+  void add(std::string const& line, auto const* origin);  // a schema line, from its file
+  void push_back(value_type const& v);                    // literals
+  void push_front(value_type const& v);                   // first, wherever it was
+  void move_back(value_type const& v);                    // last, wherever it was
   void replace(value_type const& from, value_type const& to);
 
-  bool contains(value_type const& v) const;
+  bool contains(value_type const& v) const { return find(v) != values_.end(); }
   std::size_t size() const { return values_.size(); }
   bool empty() const { return values_.empty(); }
   std::vector<value_type> const& values() const { return values_; }
@@ -80,55 +75,86 @@ class Parsed {
   auto end() const { return values_.end(); }
 
  private:
-  struct Line {
-    std::string line;
-    Origin origin;
-  };
-  std::vector<Line> lines_;  // what was read
+  auto find(value_type const& v) const;
+  void erase(value_type const& v);
+
   std::vector<value_type> values_;
 };
 
-// path: and the settings file's path:: Dir::PARSE_LIST, each an existing directory
+// Dir::PARSE_LIST: split on spaces and tabs; a space stays in a path quoted ("..." or '...') or
+//  as "\ " (mkn writes Windows' INCLUDE / LIB so); other backslashes are the path's (C:\SDK\lib)
+
+// path:, settings path:: Dir::PARSE_LIST, each an existing directory
 struct LibraryPathParser {
   using value_type = std::string;
-  static std::vector<std::string> words(std::string const& line);
-  static value_type value(std::string const& word, Origin const& origin);
+  static constexpr bool unique = true;
+  static std::vector<value_type> parse(std::string const& line, Application const& app);
+  static std::vector<value_type> parse(std::string const& line, Settings const& settings);
+  static std::string const& key(value_type const& v) { return v; }
+};
+
+// lib: names, a property can give several; repeats kept (static link orders)
+struct LibraryParser {
+  using value_type = std::string;
+  static constexpr bool unique = false;
+  static std::vector<value_type> parse(std::string const& line, Application const& app);
+  static std::string const& key(value_type const& v) { return v; }
+};
+
+// inc:: Dir::PARSE_LIST, a directory public, a file private; or "directory, bool(public)".
+//  settings inc:: directories, private
+struct IncludeParser {
+  using value_type = std::pair<std::string, bool>;  // path, public
+  static constexpr bool unique = true;
+  static std::vector<value_type> parse(std::string const& line, Application const& app);
+  static std::vector<value_type> parse(std::string const& line, Settings const& settings);
+  static std::string const& key(value_type const& v) { return v.first; }
 };
 
 }  // namespace maiken
 
 template <typename Parser, maiken::Keep keep>
-void maiken::Parsed<Parser, keep>::add(std::string const& line, Origin const& origin) {
-  for (auto const& word : Parser::words(line))
-    push_back(Parser::value(maiken::resolve(origin, word), origin));
-  lines_.push_back(Line{line, origin});
+void maiken::Parsed<Parser, keep>::add(std::string const& line, auto const* origin) {
+  for (auto const& v : Parser::parse(line, *origin)) push_back(v);
 }
 
 template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::push_back(value_type const& v) {
-  if (!contains(v)) values_.push_back(v);
+  if (!Parser::unique || !contains(v)) values_.push_back(v);
 }
 
 template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::push_front(value_type const& v) {
-  std::erase(values_, v);
+  erase(v);
   values_.insert(values_.begin(), v);
 }
 
 template <typename Parser, maiken::Keep keep>
+void maiken::Parsed<Parser, keep>::move_back(value_type const& v) {
+  erase(v);
+  values_.push_back(v);
+}
+
+template <typename Parser, maiken::Keep keep>
 void maiken::Parsed<Parser, keep>::replace(value_type const& from, value_type const& to) {
-  if (from == to) return;
+  if (Parser::key(from) == Parser::key(to)) return;
   auto const it = std::find(values_.begin(), values_.end(), from);
   if (it == values_.end()) return;
-  if (contains(to))
+  if (Parser::unique && contains(to))
     values_.erase(it);
   else
     *it = to;
 }
 
 template <typename Parser, maiken::Keep keep>
-bool maiken::Parsed<Parser, keep>::contains(value_type const& v) const {
-  return std::find(values_.begin(), values_.end(), v) != values_.end();
+auto maiken::Parsed<Parser, keep>::find(value_type const& v) const {
+  return std::find_if(values_.begin(), values_.end(),
+                      [&](auto const& e) { return Parser::key(e) == Parser::key(v); });
+}
+
+template <typename Parser, maiken::Keep keep>
+void maiken::Parsed<Parser, keep>::erase(value_type const& v) {
+  std::erase_if(values_, [&](auto const& e) { return Parser::key(e) == Parser::key(v); });
 }
 
 #endif  // MAIKEN_PARSED_HPP_

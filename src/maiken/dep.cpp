@@ -94,16 +94,11 @@ void maiken::Application::buildDepVec(std::string const& depVal) {
       auto const& dep(*depP);
 
       if (!dep.sources().empty()) {
-        auto lib = dep.baseLibFilename();
-        auto const& it(std::find(app->libraries().begin(), app->libraries().end(), lib));
-        if (it != app->libraries().end()) app->libs.erase(it);
-        app->libs.push_back(lib);
+        app->libs.move_back(dep.baseLibFilename());
       }
 
       for (std::string const& s : dep.libraries())
-        if (std::find(app->libraries().begin(), app->libraries().end(), s) ==
-            app->libraries().end())
-          app->libs.push_back(s);
+        if (!app->libs.contains(s)) app->libs.push_back(s);
 
       dep_libs(depP);
     }
@@ -138,7 +133,7 @@ bool add_missing(std::vector<T>& to, T const& v) {
 void maiken::Application::populateMapsFromDependencies() KTHROW(mkn::kul::Exception) {
   for (auto const* dep : dependencyWalk(Walk::bottom_up)) {
     for (auto const& inc : dep->includes())
-      if (inc.second) add_missing(incs, inc);
+      if (inc.second) incs.push_back(inc);
     for (auto const& path : dep->libraryPaths()) paths.push_back(path);
   }
 }

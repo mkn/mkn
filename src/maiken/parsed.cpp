@@ -31,34 +31,91 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/parsed.hpp"
 
 #include "maiken/app.hpp"
+#include "maiken/project.hpp"
 #include "maiken/property.hpp"
 #include "maiken/settings.hpp"
+#include "mkn/kul/except.hpp"
 #include "mkn/kul/os.hpp"
+#include "mkn/kul/string.hpp"
 
 #include <string>
-#include <variant>
+#include <utility>
 #include <vector>
 
-std::string maiken::resolve(Origin const& origin, std::string const& s) {
-  return std::visit([&](auto const* o) { return Properties::RESOLVE(*o, s); }, origin);
+namespace {
+std::string file_of(maiken::Application const& app) { return app.project().file(); }
+std::string file_of(maiken::Settings const& settings) { return settings.file(); }
+
+std::string trimmed(std::string s) {
+  mkn::kul::String::TRIM(s);
+  return s;
 }
 
-namespace {
-std::string file_of(maiken::Application const* app) { return app->project().file(); }
-std::string file_of(maiken::Settings const* settings) { return settings->file(); }
+// each path of the line, resolved in its file, an existing directory
+std::vector<std::string> directories(std::string const& line, auto const& origin,
+                                     std::string const& what) {
+  std::vector<std::string> out;
+  for (auto const& word : mkn::kul::Dir::PARSE_LIST(line)) {
+    mkn::kul::Dir const d(maiken::Properties::RESOLVE(origin, word));
+    if (!d) KEXIT(1, what, " does not exist\n", d.path(), "\n", file_of(origin));
+    out.push_back(d.real());
+  }
+  return out;
+}
 }  // namespace
 
-std::string maiken::origin_file(Origin const& origin) {
-  return std::visit([](auto const* o) { return file_of(o); }, origin);
+auto maiken::LibraryPathParser::parse(std::string const& line, Application const& app)
+    -> std::vector<value_type> {
+  return directories(line, app, "library path");
 }
 
-std::vector<std::string> maiken::LibraryPathParser::words(std::string const& line) {
-  return mkn::kul::Dir::PARSE_LIST(line);
+auto maiken::LibraryPathParser::parse(std::string const& line, Settings const& settings)
+    -> std::vector<value_type> {
+  return directories(line, settings, "library path");
 }
 
-auto maiken::LibraryPathParser::value(std::string const& word, Origin const& origin)
-    -> value_type {
-  mkn::kul::Dir const d(word);
-  if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", origin_file(origin));
-  return d.real();
+auto maiken::LibraryParser::parse(std::string const& line, Application const& app)
+    -> std::vector<value_type> {
+  std::vector<value_type> out;
+  for (auto const& word : mkn::kul::Dir::PARSE_LIST(line))
+    for (auto& lib : mkn::kul::Dir::PARSE_LIST(Properties::RESOLVE(app, word)))
+      out.push_back(std::move(lib));
+  return out;
+}
+
+auto maiken::IncludeParser::parse(std::string const& line, Application const& app)
+    -> std::vector<value_type> {
+  std::vector<value_type> out;
+  if (auto const comma = line.rfind(','); comma != std::string::npos) {
+    auto const words = mkn::kul::Dir::PARSE_LIST(line.substr(0, comma));
+    if (words.size() != 1) KEXIT(1, "include invalid format\n", line, "\n", file_of(app));
+    auto const path = Properties::RESOLVE(app, words[0]);
+    if (mkn::kul::File const f(path); f)
+      KEXIT(1, "include file does not support CSV syntax\n\t", path, "\n", file_of(app));
+    mkn::kul::Dir const d(path);
+    if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", file_of(app));
+    try {
+      out.emplace_back(d.real(), mkn::kul::String::BOOL(trimmed(line.substr(comma + 1))));
+    } catch (mkn::kul::StringException const&) {
+      KEXIT(1, "include contains invalid bool value\n", line, "\n", file_of(app));
+    }
+    return out;
+  }
+  for (auto const& word : mkn::kul::Dir::PARSE_LIST(line)) {
+    auto const path = Properties::RESOLVE(app, word);
+    if (mkn::kul::Dir const d(path); d)
+      out.emplace_back(d.real(), true);
+    else if (mkn::kul::File const f(path); f)
+      out.emplace_back(f.real(), false);
+    else
+      KEXIT(1, "include does not exist\n", path, "\n", file_of(app));
+  }
+  return out;
+}
+
+auto maiken::IncludeParser::parse(std::string const& line, Settings const& settings)
+    -> std::vector<value_type> {
+  std::vector<value_type> out;
+  for (auto& d : directories(line, settings, "include")) out.emplace_back(std::move(d), false);
+  return out;
 }

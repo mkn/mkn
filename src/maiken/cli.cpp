@@ -53,10 +53,10 @@ void maiken::Application::addCLIArgs(mkn::kul::cli::Args const& args) {
 
     if (args.has(STR_FINC))
       for (auto const& s : splitPathAndCheck(args.get(STR_FINC), "front include"))
-        a.incs.insert(a.incs.begin(), std::make_pair(s, true));
+        a.incs.push_front({s, true});
     if (args.has(STR_BINC))
       for (auto const& s : splitPathAndCheck(args.get(STR_BINC), "back include"))
-        a.incs.push_back(std::make_pair(s, true));
+        a.incs.push_back({s, true});
     if (args.has(STR_FPATH))
       for (auto const& s : splitPathAndCheck(args.get(STR_FPATH), "front path"))
         a.paths.push_front(s);

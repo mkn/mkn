@@ -342,6 +342,12 @@ CASES += [
          ["line_fromprop a=b map"]),
     # path: with a quoted directory holding a space (split wrong: "does not exist")
     real("paths", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+    # inc: a quoted directory holding a space, as words and as "directory, public"
+    *[real(f"paths {p}", "paths", ["clean", "build", "run", "-p", p], ["42"])
+      for p in ("inc_words", "inc_csv")],
+    dict(name="paths inc_csv_two", cwd=os.path.join(TEST, "paths"),
+         args=["build", "-R", "-p", "inc_csv_two"], ok=False, has=["include invalid format"],
+         lacks=[]),
     # a dependency installed to "inst dir": linked from there
     real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
 ]

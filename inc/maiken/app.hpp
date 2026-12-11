@@ -200,8 +200,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);
   void addMainLine(std::string const& o) KTHROW(mkn::kul::Exception);
 
-  void addIncludeLine(std::string const& o) KTHROW(mkn::kul::Exception);
-
   void modInit(Application const* const other, YAML::Node const& modArg) {
     modIArgs.emplace(std::make_pair(other, modArg));
   }
@@ -286,12 +284,12 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<std::shared_ptr<ModuleLoader>> const& modules() const { return mods; }
   mkn::kul::hash::map::S2T<mkn::kul::hash::map::S2S> const& files() const { return fs; }
   mkn::kul::hash::map::S2S const& testFiles() const { return tests; }
-  std::vector<std::string> const& libraries() const { return libs; }
+  std::vector<std::string> const& libraries() const { return libs.values(); }
   // libraries() with those of dependencies that -l can't find by name (non-default
   // lib_prefix/lib_ext, e.g. python extension modules) as paths, for gcc-like linkers.
   std::vector<std::string> linkLibraries() const;
   std::vector<std::pair<Source, bool>> const& sources() const { return srcs; }
-  std::vector<std::pair<std::string, bool>> const& includes() const { return incs; }
+  std::vector<std::pair<std::string, bool>> const& includes() const { return incs.values(); }
   std::vector<std::string> const& libraryPaths() const { return paths.values(); }
   mkn::kul::hash::map::S2S const& properties() const { return ps; }
   mkn::kul::hash::map::S2T<mkn::kul::hash::set::String> const& arguments() const { return args; }
@@ -334,10 +332,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   }
 
   void addInclude(std::string const& s, bool const is_public = 1) {
-    auto it = std::find_if(
-        incs.begin(), incs.end(),
-        [&](std::pair<std::string, bool> const& element) { return element.first == s; });
-    if (it == incs.end()) incs.emplace_back(s, is_public);
+    incs.push_back({s, is_public});
   }
   void addLibpath(std::string const& s) { paths.push_back(s); }
   void addLib(std::string const& s) { libs.push_back(s); }
@@ -409,12 +404,13 @@ class MKN_KUL_PUBLISH Application : public Constants {
   std::vector<Application*> deps, modDeps, rdeps;
   std::vector<std::shared_ptr<ModuleLoader>> mods;
   std::vector<mkn::kul::env::Var> evs;
-  std::vector<std::string> compile_args, libs;
+  std::vector<std::string> compile_args;
+  Parsed<LibraryParser> libs;
   Parsed<LibraryPathParser> paths;
   std::vector<std::pair<maiken::Source, bool>> srcs;
   // src: skip's entries: existing paths (a directory: what is under it) and regexes
   std::vector<std::string> skipPaths, skipRegexes;
-  std::vector<std::pair<std::string, bool>> incs;
+  Parsed<IncludeParser> incs;
   mkn::kul::SCM const* scm = 0;
   std::vector<ProjectInfo> subs;
 };

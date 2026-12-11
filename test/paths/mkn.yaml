@@ -1,6 +1,6 @@
-# path: and the settings file's inc: / path: as split_paths: a path with spaces quoted or with
-#  them escaped ("\ ", as mkn writes Windows' settings), any other backslash the path's (win:
-#  unquoted, and closing a quoted one), see test/run.py
+# path:, inc: and the settings file's inc: / path: as Dir::PARSE_LIST: a path with spaces quoted
+#  or with them escaped ("\ ", as mkn writes Windows' settings), any other backslash the path's
+#  (win: unquoted, and closing a quoted one), see test/run.py
 name: paths
 
 profile:
@@ -11,3 +11,18 @@ profile:
 - name: win
   main: main.cpp
   path: 'plain\nested "lib dir\nested\"'
+
+# inc: a quoted directory, as words and as "directory, public"
+- name: inc_words
+  main: main.cpp
+  arg: -DPATHS_SETTINGS
+  inc: '"inc dir"'
+
+- name: inc_csv
+  main: main.cpp
+  arg: -DPATHS_SETTINGS
+  inc: '"inc dir", 1'
+
+- name: inc_csv_two  # one directory only before the comma
+  main: main.cpp
+  inc: '"inc dir" plain, 1'
