@@ -42,10 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 std::vector<std::string> maiken::Regexer::RESOLVE(std::string str) KTHROW(mkn::kul::Exception) {
   std::vector<std::string> v;
 
-  auto const posL = str.find("(");
-  auto const posR = str.find(")");
-
-  if (posL == std::string::npos || posR == std::string::npos) return v;
+  if (!IS_PATTERN(str)) return v;
   if (str.size() > 1 && str.substr(0, 2) == "./") str = str.substr(2);
 
   auto bits = mkn::kul::String::SPLIT(str, "/");

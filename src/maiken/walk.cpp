@@ -77,7 +77,7 @@ std::vector<std::string> maiken::Application::walkDirs() const {
   for (auto const* keys : profileKeys())
     if (keys->walk)
       for (auto const& line : mkn::kul::String::LINES(*keys->walk))
-        for (auto const& s : split_paths(Properties::RESOLVE(*this, line))) {
+        for (auto const& s : mkn::kul::String::WORDS(Properties::RESOLVE(*this, line))) {
           auto const d = std::filesystem::path(s).is_absolute() ? mkn::kul::Dir{s}
                                                                 : mkn::kul::Dir{s, project().dir()};
           if (!d) KEXIT(1, "walk: directory does not exist: " + d.path() + "\n" + project().file());
@@ -115,11 +115,10 @@ void maiken::Application::inheritWalkParent() {
   for (auto const& c : pa.cLnk) cLnk[c.first] = cLnk[c.first] + c.second;
   add_missing(pubArgs, pa.pubArgs);
   for (auto const& c : pa.cPubArgs) add_missing(cPubArgs[c.first], c.second);
-  add_missing(paths, pa.paths);
-  add_missing(libs, pa.libs);
-  for (auto const& inc : pa.incs)
-    if (std::none_of(incs.begin(), incs.end(), [&](auto const& i) { return i.first == inc.first; }))
-      incs.push_back(inc);
+  for (auto const& path : pa.paths) paths.push_back(path);  // once each (unique)
+  for (auto const& lib : pa.libs)
+    if (!libs.contains(lib)) libs.push_back(lib);       // repeats are kept: the parent's once
+  for (auto const& inc : pa.incs) incs.push_back(inc);  // once each, public if either is
   std::unordered_set<std::string> own_evs;  // the parent's entries in order, as it applies them
   for (auto const& e : evs) own_evs.insert(e.name());
   for (auto const& ev : pa.evs)

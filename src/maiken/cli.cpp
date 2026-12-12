@@ -36,7 +36,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/os.hpp"
 #include "mkn/kul/string.hpp"
 
-#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,25 +51,18 @@ void maiken::Application::addCLIArgs(mkn::kul::cli::Args const& args) {
       return v;
     };
 
-    // each once: a walked project inherits its parent's, then gets them for its own dependencies
-    auto const has_inc = [&a](std::string const& s) {
-      return std::any_of(a.incs.begin(), a.incs.end(), [&](auto const& i) { return i.first == s; });
-    };
-    auto const has_path = [&a](std::string const& s) {
-      return std::find(a.paths.begin(), a.paths.end(), s) != a.paths.end();
-    };
     if (args.has(STR_FINC))
       for (auto const& s : splitPathAndCheck(args.get(STR_FINC), "front include"))
-        if (!has_inc(s)) a.incs.insert(a.incs.begin(), std::make_pair(s, true));
+        a.incs.push_front({s, true});
     if (args.has(STR_BINC))
       for (auto const& s : splitPathAndCheck(args.get(STR_BINC), "back include"))
-        if (!has_inc(s)) a.incs.push_back(std::make_pair(s, true));
+        a.incs.push_back({s, true});
     if (args.has(STR_FPATH))
       for (auto const& s : splitPathAndCheck(args.get(STR_FPATH), "front path"))
-        if (!has_path(s)) a.paths.insert(a.paths.begin(), s);
+        a.paths.push_front(s);
     if (args.has(STR_BPATH))
       for (auto const& s : splitPathAndCheck(args.get(STR_BPATH), "back path"))
-        if (!has_path(s)) a.paths.push_back(s);
+        a.paths.push_back(s);
   };
 
   addIncsOrPaths(*this);

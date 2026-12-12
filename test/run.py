@@ -241,6 +241,12 @@ CASES = [
     source("map_files", "c_S.yaml", ok=True, has=["named.S", "dir/two.c"]),
     source("map_skip_dir", "c.yaml", ok=True, has=["headers/two.c"], lacks=["dir/two.c", "asm.S"]),
     source("map_skip_regex", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
+    source("map_skip_escaped", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
+    # "<patterns>, [recurse], [args]": the args, commas and all, for each pattern's files
+    source("args_files", "c_S.yaml", ok=True,
+           has=["-DSRC_ARGS -Wl,--as-needed -MMD", "named.S", "dir/two.c"]),
+    source("args_dir", "c_S.yaml", ok=True,
+           has=["-DSRC_ARGS -Wl,--as-needed -MMD", "dir/asm.S", "dir/two.c"]),
     dict(  # the project file is read whole: a bad key in any profile refuses it
         name="source map_key c.yaml",
         cwd=os.path.join(TEST, "source", "key"),
@@ -320,6 +326,13 @@ CASES = [
           ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"]),
           ("pick", ["test_one.cpp", "test_two.cpp"],
            ["test_helper_one.cpp", "unrelated.cpp", "archived_test_one.cpp"])]],
+    *[dict(name=f"test: {p}", cwd=os.path.join(TEST, "test_regex"), args=["build", "-R", "-p", p],
+           ok=False, has=["test does not exist", f"test_none.{ext}"], lacks=[])
+      for p, ext in [("missing", "cpp"), ("missing_unbuilt", "cp")]],
+    dict(name="test: unmatched", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "unmatched"], ok=True, has=[], lacks=["test does not exist"]),
+    dict(name="test: literal_parens", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "literal_parens"], ok=True, has=["test(lit).cpp"], lacks=[]),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),
@@ -377,6 +390,12 @@ CASES += [
          ["line_fromprop a=b map"]),
     # path: with a quoted directory holding a space (split wrong: "does not exist")
     real("paths", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+    # inc: a quoted directory holding a space, as words and as "directory, public"
+    *[real(f"paths {p}", "paths", ["clean", "build", "run", "-p", p], ["42"])
+      for p in ("inc_words", "inc_csv")],
+    dict(name="paths inc_csv_two", cwd=os.path.join(TEST, "paths"),
+         args=["build", "-R", "-p", "inc_csv_two"], ok=False, has=["include invalid format"],
+         lacks=[]),
     # a dependency installed to "inst dir": linked from there
     real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
 ]
@@ -394,8 +413,31 @@ def installed(profile, settings=None):
 
 
 CASES += [installed("path")]
+PATHS_SETTINGS_WIN = """inc: '.\\inc\\ dir'
+path: '"lib dir\\nested\\" plain\\nested'
+file:
+- type: cpp:cxx:cc:c
+  archiver: lib
+  compiler: cl -DPATHS_SETTINGS
+  linker: link
+"""  # cl and link find MSVC's own headers and libraries through INCLUDE and LIB
 if OS == "win":  # unquoted backslashes, and one closing a quoted path
-    CASES += [real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"])]
+    CASES += [
+        real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"]),
+        # the settings file's inc: and path: with backslashes, "\ " a space (as mkn writes it)
+        dict(real("paths settings win", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+             settings=PATHS_SETTINGS_WIN),
+        installed("win"),
+        source("win_files", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "named.S", "dir/two.c"]),
+        source("win_dir", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "dir/asm.S", "dir/two.c"]),
+        source("win_skip", "c.yaml", ok=True, has=["dir/two.c", "headers/two.c"],
+               lacks=["asm.S"]),
+        dict(name="test: win", cwd=os.path.join(TEST, "test_regex"),
+             args=["build", "-R", "-p", "win"], ok=True, has=["test_three.cpp"], lacks=[]),
+        dict(name="test: win_missing", cwd=os.path.join(TEST, "test_regex"),
+             args=["build", "-R", "-p", "win_missing"], ok=False,
+             has=["test does not exist", "test_none.cpp"], lacks=[]),
+    ]
 PATHS_SETTINGS = """inc: '"inc dir"'
 path: '"lib dir" lib\\ dir'
 file:

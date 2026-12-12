@@ -377,7 +377,7 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
   if (apps.size() == 1) {
     if (args.has(STR_ADD))
       for (auto const& s : mkn::kul::String::ESC_SPLIT(args.get(STR_ADD), ','))
-        apps[0]->addSourceLine(s);
+        apps[0]->srcs.add(s, apps[0]);
 
     if (args.has(STR_MAIN)) apps[0]->main_ = Source(args.get(STR_MAIN));
     if (args.has(STR_OUT)) apps[0]->out = args.get(STR_OUT);

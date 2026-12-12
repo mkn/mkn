@@ -8,6 +8,11 @@ profile:
   lib: foo
   path: '"inst dir"'
 
+- name: win  # a backslash the path's, "\ " a space
+  main: main.cpp
+  lib: foo
+  path: .\inst\ dir
+
 - name: settings  # path: from the settings file
   main: main.cpp
   lib: foo
