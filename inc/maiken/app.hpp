@@ -393,6 +393,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
 
   bool ig = 1, isMod = 0, ro = 0, su = 0, ready = 0;  // su: setup() ran, ready: and finished
   bool ms = 0;  // ms: mode stated, by a profile's mode: or -K/-S
+  bool rp = 0;  // rp: its properties resolved (resolveProperties)
   Application const* par = nullptr;
   Application* sup = nullptr;
   Application* wp = nullptr;  // a walked project's parent

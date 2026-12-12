@@ -160,7 +160,8 @@ std::vector<maiken::Application*> maiken::Application::WALKED(
       }
       std::vector<std::filesystem::path> subs;
       for (auto const& e : std::filesystem::directory_iterator(dir))
-        if (e.is_directory() && e.path().filename().string()[0] != '.') subs.push_back(e.path());
+        if (e.is_directory() && !e.is_symlink() && e.path().filename().string()[0] != '.')
+          subs.push_back(e.path());  // not a link: one back up would never end
       std::sort(subs.begin(), subs.end());
       for (auto const& sub : subs) walk(sub);
     };

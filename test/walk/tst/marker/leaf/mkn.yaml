@@ -1,2 +1,3 @@
 # walked below a marker: walk.tst.marker.leaf
+arg: -DWALK_LEAF=${walk_base}
 test: test_leaf.cpp

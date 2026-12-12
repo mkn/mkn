@@ -3,7 +3,7 @@
 property:
   tst_prop: ${walk_prop}_tst # its parent's properties at file scope, before any profile
 
-arg: -DWALK_TST -DWALK_PROP=${tst_prop}
+arg: -DWALK_TST -DWALK_PROP=${tst_prop} -DWALK_BASE=${walk_base}
 test: test_core.cpp
 
 profile:

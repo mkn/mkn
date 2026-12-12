@@ -1,0 +1,5 @@
+# the root's super: walk_base, which the root extends
+name: walk_super
+
+property:
+  walk_base: base

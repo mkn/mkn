@@ -347,9 +347,10 @@ CASES = [
           (["-p", "test"], True,
            ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "test_leaf.cpp", "-DWALK_ROOT", "-DWALK_TST",
             "-DWALK_LIB_PUB", "-DWALK_PROP=root_tst", "-DWALK_NUM=root_tst_num", "walk/inc",
+            "-DWALK_BASE=base_root ", "-DWALK_LEAF=base_root ",
             LIB_WALK, "walk/bin/@/tst/test/",
             "walk/bin/@/tst/numerics/test/"],
-           ["test_gpu.cpp", "-DWALK_GPU", "test_inner.cpp"]),
+           ["test_gpu.cpp", "-DWALK_GPU", "test_inner.cpp", "_root_root"]),
           (["-C", "tst/numerics", "-p", "test"], True,
            ["test_bc.cpp", "-DWALK_ROOT", "-DWALK_TST", "-DWALK_NUM=root_tst_num", "-DWALK_LIB_PUB",
             "walk/inc", LIB_WALK, "walk/bin/@/tst/numerics/test/"],
@@ -362,6 +363,8 @@ CASES = [
           (["-C", "tst", "-p", "unwalked"], True,  # not walked by it: built alone all the same
            ["test_core.cpp", "-DWALK_PROP=root_tst"], ["-DWALK_ROOT", "test_root.cpp"]),
           (["-C", "tst", "-p", "nosuch"], False, ["walked: profile not found: nosuch"], []),
+          (["-p", "deep"], True, ["test_bc.cpp", "walk/bin/@/tst/numerics/deep/"],
+           ["test_core.cpp", "test_leaf.cpp"]),
           (["-p", "missing"], False, ["walk: directory does not exist"], []),
           (["-C", "depcycle", "-p", "x"], False, ["walked: cycle at"], [])]],
     # tree: the walked projects, the walk's top by its name, those below by their own part
