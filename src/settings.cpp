@@ -35,7 +35,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/settings.hpp"
 #include "maiken/defs.hpp"
 #include "maiken/property.hpp"
-#include "mkn/kul/cli.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/except.hpp"
 #include "mkn/kul/lang/cpp/compilers.hpp"
@@ -100,15 +99,16 @@ class SuperSettings {
 };
 
 // super: names, a list (a file per item, spaces and all) or whitespace separated
-static std::vector<std::string> super_names(YAML::Node const& node) {
+static std::vector<std::string> super_names(
+    std::variant<std::string, std::vector<std::string>> const& super) {
   std::vector<std::string> names;
-  if (node.IsSequence()) {
-    for (auto const& n : node)
-      if (!n.Scalar().empty()) names.push_back(n.Scalar());
+  if (auto const* list = std::get_if<1>(&super)) {
+    for (auto const& name : *list)
+      if (!name.empty()) names.push_back(name);
     return names;
   }
-  for (auto const& line : mkn::kul::String::LINES(node.Scalar()))
-    for (auto const& name : mkn::kul::cli::asArgs(line))
+  for (auto const& line : mkn::kul::String::LINES(std::get<0>(super)))
+    for (auto const& name : mkn::kul::Dir::PARSE_LIST(line))
       if (!name.empty()) names.push_back(name);
   return names;
 }
@@ -118,7 +118,7 @@ static std::vector<std::string> super_names(YAML::Node const& node) {
 
 std::optional<std::string> maiken::Settings::local_dep_repo() const {
   auto const node = getFirstFound([](auto const& s) -> std::optional<std::string> {
-    if (s[STR_LOCAL] && s[STR_LOCAL][STR_REPO]) return s[STR_LOCAL][STR_REPO].Scalar();
+    if (auto const& local = s.schema().local) return local->repo;
     return std::nullopt;
   });
   if (node) return mkn::kul::Dir{*node}.real();
@@ -127,7 +127,7 @@ std::optional<std::string> maiken::Settings::local_dep_repo() const {
 
 std::optional<std::string> maiken::Settings::local_mod_repo() const {
   auto const node = getFirstFound([](auto const& s) -> std::optional<std::string> {
-    if (s[STR_LOCAL] && s[STR_LOCAL][STR_MOD_REPO]) return s[STR_LOCAL][STR_MOD_REPO].Scalar();
+    if (auto const& local = s.schema().local) return local->mod_repo;
     return std::nullopt;
   });
   if (node) return mkn::kul::Dir{*node}.real();
@@ -137,19 +137,29 @@ std::optional<std::string> maiken::Settings::local_mod_repo() const {
 maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml::File(file_) {
   KLOG(TRC) << file_.string();
   SuperSettings::Loading const loading{mkn::kul::File(file()).real()};
+  try {
+    m_schema = mkn::kul::dao::read<schema::Settings>(root(), file());
+  } catch (mkn::kul::dao::Exception const& e) {
+    KEXCEPT(SettingsException, std::string{"settings file refused: "} + e.what());
+  }
+  if (m_schema.compiler) {
+    auto const& compilers = Compilers::INSTANCE().keys();
+    for (auto const& [key, names] : m_schema.compiler->mask)
+      if (std::find(compilers.begin(), compilers.end(), key) == compilers.end())
+        KEXCEPT(SettingsException, file(), ".compiler.mask.", key, ": not a compiler");
+  }
 
-  if (root()[STR_LOCAL] && root()[STR_LOCAL][STR_REPO]) {
-    mkn::kul::Dir d(root()[STR_LOCAL][STR_REPO].Scalar());
-    if (!d.is() && !d.mk())
-      KEXCEPT(SettingsException, file_.string(), " error: local/repo is not a valid directory");
+  if (auto const& local = m_schema.local) {
+    if (local->repo)
+      if (mkn::kul::Dir d(*local->repo); !d.is() && !d.mk())
+        KEXCEPT(SettingsException, file_.string(), " error: local/repo is not a valid directory");
+    if (local->mod_repo)
+      if (mkn::kul::Dir d(*local->mod_repo); !d.is() && !d.mk())
+        KEXCEPT(SettingsException, file_.string(),
+                " error: local/mod-repo is not a valid directory");
   }
-  if (root()[STR_LOCAL] && root()[STR_LOCAL][STR_MOD_REPO]) {
-    mkn::kul::Dir d(root()[STR_LOCAL][STR_MOD_REPO].Scalar());
-    if (!d.is() && !d.mk())
-      KEXCEPT(SettingsException, file_.string(), " error: local/mod-repo is not a valid directory");
-  }
-  if (root()[STR_SUPER]) {
-    auto const names = super_names(root()[STR_SUPER]);
+  if (m_schema.super) {
+    auto const names = super_names(*m_schema.super);
     if (names.size() > MAX_SUPERS)
       KEXCEPT(SettingsException, file_.string(),
               " error: more than " + std::to_string(MAX_SUPERS) + " super: files");
@@ -183,8 +193,8 @@ maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml:
     //  chain up; this file's own in POST_CONSTRUCT
     std::vector<Settings*> files;
     preorder(files);
-    std::vector<std::vector<YAML::Node>> envs;
-    for (auto const* f : files) envs.push_back(ENV_ENTRIES(f->root()[STR_ENV]));
+    std::vector<std::vector<schema::EnvEntry>> envs;
+    for (auto const* f : files) envs.push_back(ENV_ENTRIES(f->root()[STR_ENV], f->file()));
     auto used = ENV_USED(envs);
     for (std::size_t i = 0; i < files.size(); ++i) files[i]->envUsed = std::move(used[i]);
     for (auto it = files.rbegin(); it != files.rend(); ++it)
@@ -192,25 +202,23 @@ maiken::Settings::Settings(std::filesystem::path const& file_) : mkn::kul::yaml:
   }
 
   // remote: repos from the first file of the chain setting them, then the built-in ones
-  auto const remotes = [&](std::string const& key, std::string const& builtin) {
+  auto const remotes = [&](schema::text schema::Repos::* const key, std::string const& builtin) {
     std::vector<std::string> v;
     auto const found = getFirstFound([&](Settings const& s) -> std::optional<std::string> {
-      if (s[STR_REMOTE] && s[STR_REMOTE][key]) return s[STR_REMOTE][key].Scalar();
+      if (auto const& remote = s.schema().remote) return (*remote).*key;
       return std::nullopt;
     });
     if (found)
-      for (auto const& r : mkn::kul::String::SPLIT(*found, ' ')) v.push_back(r);
-    for (auto const& r : mkn::kul::String::SPLIT(builtin, ' ')) v.push_back(r);
+      for (auto const& r : mkn::kul::String::WORDS(*found)) v.push_back(r);
+    for (auto const& r : mkn::kul::String::WORDS(builtin)) v.push_back(r);
     return v;
   };
-  rrs = remotes(STR_REPO, MKN_REMOTE_REPO);
-  rms = remotes(STR_MOD_REPO, MKN_REMOTE_MOD);
-  if (root()[STR_COMPILER] && root()[STR_COMPILER][STR_MASK])
-    for (auto const& k : Compilers::INSTANCE().keys())
-      if (root()[STR_COMPILER][STR_MASK][k])
-        for (auto const& s :
-             mkn::kul::String::SPLIT(root()[STR_COMPILER][STR_MASK][k].Scalar(), ' '))
-          Compilers::INSTANCE().addMask(s, k);
+  rrs = remotes(&schema::Repos::repo, MKN_REMOTE_REPO);
+  rms = remotes(&schema::Repos::mod_repo, MKN_REMOTE_MOD);
+  if (m_schema.compiler)
+    for (auto const& [key, names] : m_schema.compiler->mask)
+      for (auto const& name : mkn::kul::String::WORDS(names))
+        Compilers::INSTANCE().addMask(name, key);
 }
 
 void maiken::Settings::preorder(std::vector<Settings*>& files) {
@@ -290,15 +298,16 @@ void maiken::Settings::SET(std::string const& s) {
   instance = std::make_unique<Settings>(mkn::kul::yaml::File::CREATE<Settings>(file.real()));
 }
 
-mkn::kul::env::Var maiken::Settings::PARSE_ENV_NODE(YAML::Node const& n, Settings const& settings) {
-  return maiken::PARSE_ENV_NODE(n, settings, "settings file");
+mkn::kul::env::Var maiken::Settings::PARSE_ENV_ENTRY(schema::EnvEntry const& entry,
+                                                     Settings const& settings) {
+  return maiken::PARSE_ENV_ENTRY(entry, settings);
 }
 
 void maiken::Settings::applyEnv() const {
-  auto const entries = ENV_ENTRIES(root()[STR_ENV]);
+  auto const entries = ENV_ENTRIES(root()[STR_ENV], file());
   for (std::size_t i = 0; i < entries.size(); ++i)
     if (envUsed.empty() || envUsed[i]) {
-      auto const ev = PARSE_ENV_NODE(entries[i], *this);
+      auto const ev = PARSE_ENV_ENTRY(entries[i], *this);
       mkn::kul::env::SET(ev.name(), ev.toString().c_str());
     }
 }
@@ -316,7 +325,7 @@ void maiken::Settings::POST_CONSTRUCT(Settings* settings_ptr) {
       mkn::kul::env::SET(name.c_str(), value ? value->c_str() : nullptr);
   else {
     settings.envBefore.emplace();
-    for (auto const& entry : ENV_ENTRIES(settings.root()[STR_ENV])) {
+    for (auto const& entry : ENV_ENTRIES(settings.root()[STR_ENV], settings.file())) {
       auto const name = ENV_NAME(entry);
       settings.envBefore->emplace_back(
           name, mkn::kul::env::EXISTS(name.c_str())

@@ -36,8 +36,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "maiken/module.hpp"
 #include "maiken/project.hpp"
 #include "maiken/property.hpp"
+#include "maiken/query.hpp"
 #include "maiken/settings.hpp"
-#include "mkn/kul/cli.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/log.hpp"
 #include "mkn/kul/map.hpp"
@@ -116,16 +116,16 @@ mkn::kul::hash::set::String maiken::Application::inactiveMains() const {
   }
   std::string f;
   try {
-    if (project().root()[STR_MAIN]) {
-      f = mkn::kul::Dir::REAL(project().root()[STR_MAIN].Scalar());
+    if (project().schema().main) {
+      f = mkn::kul::Dir::REAL(*project().schema().main);
       if (p.compare(f) != 0) iMs.insert(f);
     }
   } catch (mkn::kul::Exception const& e) {
   }
-  for (YAML::Node const& c : project().root()[STR_PROFILE]) {
+  for (auto const& c : project().schema().profile) {
     try {
-      if (c[STR_MAIN]) {
-        f = mkn::kul::Dir::REAL(c[STR_MAIN].Scalar());
+      if (c.main) {
+        f = mkn::kul::Dir::REAL(*c.main);
         if (p.compare(f) != 0) iMs.insert(f);
       }
     } catch (mkn::kul::Exception const& e) {
@@ -134,47 +134,32 @@ mkn::kul::hash::set::String maiken::Application::inactiveMains() const {
   return iMs;
 }
 
-void maiken::Application::populateMaps(YAML::Node const& n) KTHROW(mkn::kul::Exception) {
-  for (auto const& entry : ENV_ENTRIES(n[STR_ENV])) evs.emplace_back(PARSE_ENV_NODE(entry, *this));
+namespace {
+mkn::kul::Generator<YAML::Node> just(YAML::Node const node) { co_yield node; }
+}  // namespace
 
-  if (n[STR_ARG])
-    for (auto const& o : mkn::kul::String::LINES(n[STR_ARG].Scalar()))
-      arg += Properties::RESOLVE(*this, o) + " ";
-  if (n[STR_PUB_ARG] && n[STR_PUB_ARG].IsScalar())  // a map is if_arg's form, see setup()
-    for (auto const& o : mkn::kul::String::LINES(n[STR_PUB_ARG].Scalar()))
-      addPublicArg(Properties::RESOLVE(*this, o) + " ");
-  if (n[STR_LINK])
-    for (auto const& o : mkn::kul::String::LINES(n[STR_LINK].Scalar()))
-      lnk += Properties::RESOLVE(*this, o) + " ";
-  try {
-    if (n[STR_INC])
-      for (auto const& o : mkn::kul::String::LINES(n[STR_INC].Scalar())) addIncludeLine(o);
-  } catch (mkn::kul::StringException const&) {
-    KEXIT(1, "include contains invalid bool value\n" + project().dir().path());
-  }
-  try {
-    if (n[STR_SRC] && n[STR_SRC].IsMap())
-      addSourceMap(n[STR_SRC]);
-    else if (n[STR_SRC])
-      for (auto const& o : mkn::kul::String::LINES(n[STR_SRC].Scalar())) addSourceLine(o);
-  } catch (mkn::kul::StringException const&) {
-    KEXIT(1, "source contains invalid bool value\n" + project().dir().path());
-  }
-  if (n[STR_PATH])
-    for (auto const& s : mkn::kul::String::SPLIT(n[STR_PATH].Scalar(), ' '))
-      if (s.size()) {
-        mkn::kul::Dir d(Properties::RESOLVE(*this, s));
-        if (d)
-          paths.push_back(d.real());
-        else
-          KEXIT(1, "library path does not exist\n" + d.path() + "\n" + project().dir().path());
-      }
+// one profile's keys (the walk calls it per profile, after that profile's deps: their order on
+//  the command line is the profiles'), each value resolved here
+void maiken::Application::populateMaps(schema::Keys const& keys, YAML::Node const& node)
+    KTHROW(mkn::kul::Exception) {
+  using namespace mkn::kul::yaml;
+  auto const nodes = [&] { return just(node) | From<Application const*>{this}; };
 
-  if (n[STR_LIB])
-    for (auto const& s : mkn::kul::String::SPLIT(n[STR_LIB].Scalar(), ' '))
-      if (s.size())
-        for (auto const& S : mkn::kul::String::SPLIT(Properties::RESOLVE(*this, s), ' '))
-          if (S.size()) libs.push_back(S);
+  for (auto const& entry : ENV_ENTRIES(keys.env)) evs.emplace_back(PARSE_ENV_ENTRY(entry, *this));
+
+  for (auto const& o : nodes() | Extract{STR_ARG} | Lines{} | Resolve{}) arg += o.value + " ";
+  for (auto const& o :
+       nodes() | Extract{STR_PUB_ARG} | Lines{} | Resolve{})  // a map: if_arg's form
+    addPublicArg(o.value + " ");
+  for (auto const& o : nodes() | Extract{STR_LINK} | Lines{} | Resolve{}) lnk += o.value + " ";
+  for (auto const& o : nodes() | Extract{STR_INC} | Lines{}) incs.add(o.value, o.origin);
+  for (auto const& src : nodes() | Extract{STR_SRC})
+    if (src.value.IsMap())
+      addSourceMap(src.value);
+    else if (src.value.IsScalar())
+      for (auto const& o : mkn::kul::String::LINES(src.value.Scalar())) srcs.add(o, this);
+  for (auto const& o : nodes() | Extract{STR_PATH} | Lines{}) paths.add(o.value, o.origin);
+  for (auto const& o : nodes() | Extract{STR_LIB} | Lines{}) libs.add(o.value, o.origin);
 
   for (std::string const& s : libraryPaths())
     if (!mkn::kul::Dir(s).is())
@@ -190,51 +175,12 @@ void maiken::Application::cyclicCheck(std::vector<std::pair<std::string, std::st
   }
 }
 
-void maiken::Application::addIncludeLine(std::string const& o) KTHROW(mkn::kul::Exception) {
-  auto add_if_missing = [&](std::pair<std::string, bool> p) {
-    auto it = std::find_if(
-        incs.begin(), incs.end(),
-        [&](std::pair<std::string, bool> const& element) { return element.first == p.first; });
-    if (it == incs.end()) incs.emplace_back(p);
-  };
-  if (o.find(',') == std::string::npos) {
-    for (auto const& s : mkn::kul::cli::asArgs(o))
-      if (s.size()) {
-        auto str(Properties::RESOLVE(*this, s));
-        mkn::kul::Dir d(str);
-        mkn::kul::File f(str);
-        if (d)
-          add_if_missing(std::make_pair(d.real(), true));
-        else if (f)
-          add_if_missing(std::make_pair(f.real(), false));
-        else {
-          KEXIT(1, "include does not exist\n" + str + "\n" + project().dir().path());
-        }
-      }
-  } else {
-    std::vector<std::string> v;
-    mkn::kul::String::SPLIT(o, ",", v);
-    if (v.size() == 0 || v.size() > 2)
-      KEXIT(1, "include invalid format\n" + project().dir().path());
-    auto str(Properties::RESOLVE(*this, v[0]));
-    mkn::kul::Dir d(str);
-    mkn::kul::File f(str);
-    if (d)
-      add_if_missing(std::make_pair(d.real(), mkn::kul::String::BOOL(v[1])));
-    else if (f)
-      KEXIT(1,
-            "include file does not support CSV syntax\n\t" + str + "\n" + project().dir().path());
-    else
-      KEXIT(1, "include does not exist\n" + d.path() + "\n" + project().dir().path());
-  }
-}
-
 void maiken::Application::setSuper() {
   if (sup) return;
-  if (project().root()[STR_SUPER]) {
+  if (project().schema().super) {
     mkn::kul::os::PushDir pushd(project().dir().real());
 
-    auto const super_string = project().root()[STR_SUPER].Scalar();
+    auto const super_string = *project().schema().super;
     auto const gOrC = [&](auto const& in) {
       try {
         return &Applications::INSTANCE()

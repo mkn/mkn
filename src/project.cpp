@@ -70,108 +70,15 @@ maiken::ProjectInfo maiken::ProjectInfo::PARSE_LINE(
 }
 
 mkn::kul::yaml::Validator maiken::Project::validator() const {
-  using namespace mkn::kul::yaml;
+  return mkn::kul::yaml::Validator({mkn::kul::yaml::NodeValidator("*")});
+}
 
-  std::vector<NodeValidator> depVals{NodeValidator("name"), NodeValidator("version"),
-                                     NodeValidator("profile"), NodeValidator("scm"),
-                                     NodeValidator("local")};
-  NodeValidator dep("dep", depVals, 0, NodeType::NON);
-  NodeValidator if_dep("if_dep", {NodeValidator("*", depVals, 0, NodeType::LIST)}, 0,
-                       NodeType::MAP);
-
-  std::vector<NodeValidator> modVals{
-      NodeValidator("name"),
-      NodeValidator("version"),
-      NodeValidator("profile"),
-      NodeValidator("bin"),
-      NodeValidator("scm"),
-      NodeValidator("local"),
-      NodeValidator("init", {NodeValidator("*")}, 0, NodeType::NON),
-      NodeValidator("compile", {NodeValidator("*")}, 0, NodeType::NON),
-      NodeValidator("link", {NodeValidator("*")}, 0, NodeType::NON),
-      NodeValidator("test", {NodeValidator("*")}, 0, NodeType::NON),
-      NodeValidator("pack", {NodeValidator("*")}, 0, NodeType::NON)};
-  NodeValidator mod("mod", modVals, 0, NodeType::NON);
-  NodeValidator if_mod("if_mod", {NodeValidator("*", modVals, 0, NodeType::LIST)}, 0,
-                       NodeType::MAP);
-
-  NodeValidator env("env",
-                    {NodeValidator("name", 1), NodeValidator("mode"), NodeValidator("value", 1)}, 0,
-                    NodeType::NON);
-
-  NodeValidator if_arg("if_arg", {NodeValidator("*")}, 0, NodeType::MAP);
-  NodeValidator if_inc("if_inc", {NodeValidator("*")}, 0, NodeType::MAP);
-  NodeValidator if_lib("if_lib", {NodeValidator("*")}, 0, NodeType::MAP);
-  NodeValidator if_src("if_src", {NodeValidator("*")}, 0, NodeType::MAP);
-  NodeValidator if_lnk("if_link", {NodeValidator("*")}, 0, NodeType::MAP);
-
-  return Validator(
-      {NodeValidator("name", 1),
-       NodeValidator("version"),
-       NodeValidator("scm"),
-       NodeValidator("bin"),
-       NodeValidator("property", {NodeValidator("*")}, 0, NodeType::MAP),
-       NodeValidator("super"),
-       NodeValidator("parent"),
-       NodeValidator("inc"),
-       NodeValidator("src", {NodeValidator("*")}, 0, NodeType::NON),  // string, or paths/files/skip
-       NodeValidator("path"),
-       NodeValidator("lib"),
-       NodeValidator("link"),
-       NodeValidator("lang"),
-       NodeValidator("main"),
-       NodeValidator("test"),
-       NodeValidator("mode"),
-       NodeValidator("arg"),
-       NodeValidator("pub_arg", {NodeValidator("*")}, 0, NodeType::NON),
-       NodeValidator("install"),
-       NodeValidator("out"),
-       NodeValidator("ext"),
-       NodeValidator("self"),
-       NodeValidator("sub"),
-       NodeValidator("with"),
-       env,
-       dep,
-       if_dep,
-       mod,
-       if_mod,
-       if_arg,
-       if_inc,
-       if_lib,
-       if_src,
-       if_lnk,
-       NodeValidator("profile",
-                     {NodeValidator("name", 1),
-                      NodeValidator("parent"),
-                      NodeValidator("inc"),
-                      NodeValidator("src", {NodeValidator("*")}, 0,
-                                    NodeType::NON),  // string, or paths/files/skip
-                      NodeValidator("path"),
-                      NodeValidator("lib"),
-                      NodeValidator("link"),
-                      NodeValidator("lang"),
-                      NodeValidator("main"),
-                      NodeValidator("test"),
-                      NodeValidator("bin"),
-                      NodeValidator("mode"),
-                      NodeValidator("arg"),
-                      NodeValidator("pub_arg", {NodeValidator("*")}, 0, NodeType::NON),
-                      NodeValidator("install"),
-                      NodeValidator("out"),
-                      NodeValidator("self"),
-                      NodeValidator("sub"),
-                      NodeValidator("with"),
-                      env,
-                      dep,
-                      if_dep,
-                      mod,
-                      if_mod,
-                      if_arg,
-                      if_inc,
-                      if_lib,
-                      if_src,
-                      if_lnk},
-                     0, NodeType::LIST)});
+void maiken::Project::readSchema() KTHROW(ProjectException) {
+  try {
+    m_schema = mkn::kul::dao::read<schema::Project>(root(), file());
+  } catch (mkn::kul::dao::Exception const& e) {
+    KEXCEPT(ProjectException, std::string{"project file refused: "} + e.what());
+  }
 }
 
 void maiken::NewProject::write() {

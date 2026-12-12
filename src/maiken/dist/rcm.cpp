@@ -37,11 +37,11 @@ std::unique_ptr<maiken::dist::SetupRequest> maiken::dist::RemoteCommandManager::
     maiken::Application const& a, mkn::kul::cli::Args const& args) {
   mkn::kul::os::PushDir pushd(a.project().dir());
   YAML::Node root;
-  root["project"] = a.project().root()["name"].Scalar();
+  root["project"] = a.project().schema().name;
   root["directory"] = a.project().dir().real();
 
-  if (a.project().root()["scm"]) {
-    root["scm"] = a.project().root()["scm"].Scalar();
+  if (a.project().schema().scm) {
+    root["scm"] = *a.project().schema().scm;
   } else if (mkn::kul::Dir(".git")) {
     root["scm"] = mkn::kul::scm::Git().origin(mkn::kul::env::CWD());
   }

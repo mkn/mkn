@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "maiken/settings.hpp"
-#include "mkn/kul/cli.hpp"
 #include "mkn/kul/except.hpp"
 
 #include <string>
@@ -43,7 +42,7 @@ void maiken::Settings::resolveFindables() KTHROW(SettingsException) {
 
   auto add = [&](auto const& k, auto const& f, auto const& n) {
     auto& v = fs[k][f];
-    auto const lines = mkn::kul::cli::asArgs(n.template as<std::string>());
+    auto const lines = mkn::kul::Dir::PARSE_LIST(n.template as<std::string>());
     v.insert(v.end(), lines.begin(), lines.end());
   };
 

@@ -1,0 +1,2 @@
+# a dependency with nothing to build: its with: define only
+name: foo

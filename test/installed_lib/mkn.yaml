@@ -1,0 +1,18 @@
+# lib: foo with no dep: found in "inst dir", where lib/ installs it, through the project's path:
+#  or the settings file's, see test/run.py
+name: installed_lib
+
+profile:
+- name: path
+  main: main.cpp
+  lib: foo
+  path: '"inst dir"'
+
+- name: win  # a backslash the path's, "\ " a space
+  main: main.cpp
+  lib: foo
+  path: .\inst\ dir
+
+- name: settings  # path: from the settings file
+  main: main.cpp
+  lib: foo

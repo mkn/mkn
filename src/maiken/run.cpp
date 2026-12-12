@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstddef>
 #include <algorithm>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -60,10 +61,9 @@ class Runner : public Constants {
     std::unique_ptr<mkn::kul::Process> p;
     if (dbg) {
       std::string dbg_bin = mkn::kul::env::GET("MKN_DBG");
-      if (dbg_bin.empty())
-        if (Settings::INSTANCE().root()[STR_LOCAL] &&
-            Settings::INSTANCE().root()[STR_LOCAL][STR_DEBUGGER])
-          dbg_bin = Settings::INSTANCE().root()[STR_LOCAL][STR_DEBUGGER].Scalar();
+      if (auto const& local = Settings::INSTANCE().schema().local;
+          dbg_bin.empty() && local && local->debugger)
+        dbg_bin = *local->debugger;
       if (dbg_bin.empty()) {
 #ifdef _WIN32
         p = std::make_unique<mkn::kul::Process>("cdb");
@@ -108,6 +108,7 @@ class Runner : public Constants {
       // runs are serial: the vars are set in maiken's own environment for the run, each applied
       //  once in order, and the child inherits them
       mkn::kul::env::PushEnv const pushed(vars);
+      std::cout << std::flush;  // the child shares stdout: mkn's lines first, whole
       p->start();
     }
   }

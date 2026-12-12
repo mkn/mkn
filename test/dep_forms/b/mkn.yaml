@@ -1,0 +1,8 @@
+# depends on a, see test/dep_forms
+name: b
+inc: .
+src: src
+mode: static
+dep:
+- name: a
+  local: ../a
