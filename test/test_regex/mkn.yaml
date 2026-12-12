@@ -17,3 +17,28 @@ profile:
 - name: pick # the whole name matched: not test_helper_one.cpp, nor test_backup.cpp/'s files
   mode: none
   test: test_(one|two).cpp
+
+- name: missing # a file named, not a pattern: it must exist
+  mode: none
+  test: test_none.cpp
+
+- name: missing_unbuilt # named, of a type not built: still must exist
+  mode: none
+  test: test_none.cp
+
+- name: unmatched # a pattern matching nothing: no tests, no error
+  mode: none
+  test: (nope_\w+).cpp
+
+# win: a named file's backslashes are its path's
+- name: win
+  mode: none
+  test: dir\test_three.cpp
+
+- name: win_missing
+  mode: none
+  test: dir\test_none.cpp
+
+- name: literal_parens # a pattern matching nothing, but a file's own name: that file
+  mode: none
+  test: test(lit).cpp

@@ -71,7 +71,7 @@ void sub_initializer(Application const& app) {
   for (auto const* keys : app.profileKeys())
     if (keys->sub)
       for (auto const& input_line : mkn::kul::String::LINES(*keys->sub))
-        for (auto const& line : mkn::kul::cli::asArgs(Properties::RESOLVE(app, input_line))) {
+        for (auto const& line : mkn::kul::String::WORDS(Properties::RESOLVE(app, input_line))) {
           auto const pInfo = ProjectInfo::PARSE_LINE(line, "sub");
           mkn::kul::Dir const local{pInfo.local};
           if (!local)
@@ -188,7 +188,7 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
       }
     else
       for (auto const& s : std::get<1>(list))
-        for (auto const& with_str : mkn::kul::cli::asArgs(s)) lines(with_str, 1);
+        for (auto const& with_str : mkn::kul::String::WORDS(s)) lines(with_str, 1);
     return maps;
   };
   std::vector<YAML::Node> nodes;  // profileKeys' nodes: the same walk
@@ -196,7 +196,7 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   std::size_t i = 0;
   for (auto const* keys : profileKeys()) {
     if (keys->with)
-      for (auto const& with_str : mkn::kul::cli::asArgs(*keys->with)) lines(with_str, 0);
+      for (auto const& with_str : mkn::kul::String::WORDS(*keys->with)) lines(with_str, 0);
     popDepOrMod(keys->dep ? dep_maps(*keys->dep) : std::vector<schema::Mod>{}, deps, 0, 0,
                 keys->self);
     populateMaps(*keys, nodes.at(i++));
@@ -206,22 +206,13 @@ void maiken::Application::resolveDependencies() KTHROW(mkn::kul::Exception) {
   popDepOrMod(with_specs, deps, 0, 1);
 }
 
-// the settings files' inc: and path: (resolved in each file: its own properties, -X), as
-//  split_paths: quotes group, backslashes are the path's
+// the settings files' inc: and path:, resolved in each file (its own properties, -X)
 void maiken::Application::addSettingsPaths() KTHROW(mkn::kul::Exception) {
   namespace yaml = mkn::kul::yaml;
-  for (auto const& o :
-       settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{} | Paths{} | Resolve{}) {
-    mkn::kul::Dir const d(o.value);
-    if (!d) KEXIT(1, "include does not exist\n", d.path(), "\n", o.origin->file());
-    incs.emplace_back(d.real(), false);
-  }
-  for (auto const& o :
-       settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{} | Paths{} | Resolve{}) {
-    mkn::kul::Dir const d(o.value);
-    if (!d) KEXIT(1, "library path does not exist\n", d.path(), "\n", o.origin->file());
-    paths.push_back(d.real());
-  }
+  for (auto const& o : settings_roots() | yaml::Extract{STR_INC} | yaml::Lines{})
+    incs.add(o.value, o.origin);
+  for (auto const& o : settings_roots() | yaml::Extract{STR_PATH} | yaml::Lines{})
+    paths.add(o.value, o.origin);
 }
 
 // each file type's tools, the first file of the chain giving one first
@@ -254,7 +245,6 @@ void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
     }
     if (out.empty() && keys->out) out = Properties::RESOLVE(*this, *keys->out);
     if (!main_ && keys->main) addMainLine(*keys->main);
-    if (tests.empty() && keys->test) tests = Project::populate_tests(*keys->test);
     if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
@@ -336,47 +326,28 @@ void maiken::Application::applyConditionals() KTHROW(mkn::kul::Exception) {
         var += ifArg;
     }
   };
-  auto const if_lines = [&](YAML::Node const& n, std::string const& key, auto const add) {
-    try {
-      for (auto const& o : at(n) | yaml::Extract{key} | yaml::Entries{} | yaml::When{is_os} |
-                               yaml::Values{} | yaml::Lines{})
-        (this->*add)(o.value);
-    } catch (mkn::kul::StringException const&) {
-      KEXIT(1, key + " contains invalid bool value\n" + project().dir().path());
-    }
-  };
 
   for (auto const& n : profileNodes()) {
     if_args(n, STR_IF_ARG, arg, cArg);
     if_args(n, STR_PUB_ARG, arg, cArg, true);  // keyed as if_arg; a scalar pub_arg has no entries
     if_args(n, STR_IF_LNK, lnk, cLnk);
-    if_lines(n, STR_IF_INC, &maiken::Application::addIncludeLine);
-    if_lines(n, STR_IF_SRC, &maiken::Application::addSourceLine);
-    // as split_paths: quotes group, backslashes are the path's
+    for (auto const& o : at(n) | yaml::Extract{STR_IF_INC} | yaml::Entries{} | yaml::When{is_os} |
+                             yaml::Values{} | yaml::Lines{})
+      incs.add(o.value, o.origin);
+    for (auto const& o : at(n) | yaml::Extract{STR_IF_SRC} | yaml::Entries{} | yaml::When{is_os} |
+                             yaml::Values{} | yaml::Lines{})
+      srcs.add(o.value, o.origin);
     for (auto const& o : at(n) | yaml::Extract{STR_IF_LIB} | yaml::Entries{} | yaml::When{is_os} |
-                             yaml::Values{} | yaml::Lines{} | Paths{} | Resolve{})
-      libs.push_back(o.value);
+                             yaml::Values{} | yaml::Lines{})
+      libs.add(o.value, o.origin);
   }
 }
 
-// test: files: those of a known type built to bin/<profile>/test, the rest as given
+// test:, read once the file types are known: the files of a type built are tests
 void maiken::Application::resolveTests() {
-  {
-    mkn::kul::hash::map::S2S n_tests;
-    mkn::kul::Dir testsD(buildDir().join("test"));
-    for (auto const& pair : tests) {
-      auto files = Regexer::RESOLVE(pair.first);
-      if (files.empty()) files.emplace_back(pair.first);
-      for (auto const& file : files) {
-        auto const fileType = file.substr(file.rfind(".") + 1);
-        if (fs.count(fileType) > 0) {
-          testsD.mk();
-          std::string name = mkn::kul::File(file).name();
-          n_tests.insert(file, name.substr(0, name.rfind(".")));
-        } else
-          n_tests.insert(file, file);
-      }
+  for (auto const* keys : profileKeys())  // the first profile with test:
+    if (keys->test) {
+      for (auto const& line : mkn::kul::String::LINES(*keys->test)) tests.add(line, this);
+      return;
     }
-    this->tests = n_tests;
-  }
 }

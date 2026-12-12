@@ -122,7 +122,7 @@ class Validator : public maiken::Constants {
   static void SELF_CHECK(maiken::Application const& a, maiken::schema::Keys const& k,
                          std::vector<std::string> const& profiles) {
     if (k.self)
-      for (auto const& s : mkn::kul::String::SPLIT(maiken::Properties::RESOLVE(a, *k.self), ' '))
+      for (auto const& s : mkn::kul::String::WORDS(maiken::Properties::RESOLVE(a, *k.self)))
         if (std::find(profiles.begin(), profiles.end(), s) == profiles.end())
           KEXIT(1, "Self tag references unknown profile: \"" + s + "\" in " +
                        a.project().dir().path());
