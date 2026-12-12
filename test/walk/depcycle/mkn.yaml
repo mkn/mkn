@@ -1,0 +1,9 @@
+# x walks sub and depends on sub's x, whose parent is x: an error, not a recursion
+name: walk_depcycle
+
+profile:
+- name: x
+  walk: sub
+  dep:
+  - local: ./sub
+    profile: x

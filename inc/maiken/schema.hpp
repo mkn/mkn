@@ -87,7 +87,8 @@ struct Src {  // src: as a map
 // the keys a profile and the file's root share
 struct Keys {
   text parent = {}, inc = {}, path = {}, lib = {}, link = {}, lang = {}, main = {}, test = {},
-       bin = {}, mode = {}, arg = {}, install = {}, out = {}, self = {}, sub = {}, with = {};
+       bin = {}, mode = {}, arg = {}, install = {}, out = {}, self = {}, sub = {}, walk = {},
+       with = {};
   std::optional<std::variant<Src, std::string>> src = {};
   std::optional<std::variant<dao::entries<std::string>, std::string>> pub_arg =
       {};  // a map: if_arg's
@@ -205,12 +206,13 @@ auto maiken::schema::Keys::fields(auto& self) {
                     dao::kv{"mode", self.mode},       dao::kv{"arg", self.arg},
                     dao::kv{"pub_arg", self.pub_arg}, dao::kv{"install", self.install},
                     dao::kv{"out", self.out},         dao::kv{"self", self.self},
-                    dao::kv{"sub", self.sub},         dao::kv{"with", self.with},
-                    dao::kv{"env", self.env},         dao::kv{"dep", self.dep},
-                    dao::kv{"if_dep", self.if_dep},   dao::kv{"mod", self.mod},
-                    dao::kv{"if_mod", self.if_mod},   dao::kv{"if_arg", self.if_arg},
-                    dao::kv{"if_inc", self.if_inc},   dao::kv{"if_lib", self.if_lib},
-                    dao::kv{"if_src", self.if_src},   dao::kv{"if_link", self.if_link}};
+                    dao::kv{"sub", self.sub},         dao::kv{"walk", self.walk},
+                    dao::kv{"with", self.with},       dao::kv{"env", self.env},
+                    dao::kv{"dep", self.dep},         dao::kv{"if_dep", self.if_dep},
+                    dao::kv{"mod", self.mod},         dao::kv{"if_mod", self.if_mod},
+                    dao::kv{"if_arg", self.if_arg},   dao::kv{"if_inc", self.if_inc},
+                    dao::kv{"if_lib", self.if_lib},   dao::kv{"if_src", self.if_src},
+                    dao::kv{"if_link", self.if_link}};
 }
 
 auto maiken::schema::Profile::fields(auto& self) {
@@ -218,11 +220,10 @@ auto maiken::schema::Profile::fields(auto& self) {
 }
 
 auto maiken::schema::Project::fields(auto& self) {
-  return std::tuple_cat(
-      std::tuple{dao::kv{"name", self.name, dao::required}, dao::kv{"version", self.version},
-                 dao::kv{"scm", self.scm}, dao::kv{"property", self.property},
-                 dao::kv{"super", self.super}, dao::kv{"ext", self.ext}},
-      Keys::fields(self), std::tuple{dao::kv{"profile", self.profile}});
+  return std::tuple_cat(std::tuple{dao::kv{"name", self.name}, dao::kv{"version", self.version},
+                                   dao::kv{"scm", self.scm}, dao::kv{"property", self.property},
+                                   dao::kv{"super", self.super}, dao::kv{"ext", self.ext}},
+                        Keys::fields(self), std::tuple{dao::kv{"profile", self.profile}});
 }
 
 auto maiken::schema::Repos::fields(auto& self) {

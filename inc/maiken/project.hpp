@@ -76,8 +76,11 @@ class MKN_KUL_PUBLISH Project : public mkn::kul::yaml::File, public Constants {
   Project(Project const& p)
       : mkn::kul::yaml::File(p), m_dir(p.m_dir.real()), m_schema(p.m_schema) {}
   mkn::kul::Dir const& dir() const { return m_dir; }
-  // the file as written, checked: see schema.hpp
+  // the file as written, checked: see schema.hpp. Without name: (a walked project) named after
+  //  its parent and its path from there, dotted: tst/core under plamn is plamn.tst.core
   schema::Project const& schema() const { return m_schema; }
+  // a walked project's parent: the nearest directory above with a mkn file, else ""
+  std::string const& parentDir() const { return m_parent; }
   // schema.hpp's DAOs are the schema: no NodeValidator list
   mkn::kul::yaml::Validator validator() const;
 
@@ -88,6 +91,7 @@ class MKN_KUL_PUBLISH Project : public mkn::kul::yaml::File, public Constants {
 
   mkn::kul::Dir const m_dir;
   schema::Project m_schema;
+  std::string m_parent;
   friend class Projects;
   friend class Application;
   friend class mkn::kul::yaml::File;

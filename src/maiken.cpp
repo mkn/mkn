@@ -59,8 +59,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
+// walked: a profile its file lacks is its parent's, it is its top level
+std::string maiken::Application::OWN_PROFILE(maiken::Project const& proj,
+                                             std::string const& profile) {
+  auto const& prs = proj.schema().profile;
+  if (!proj.parentDir().empty() &&
+      std::none_of(prs.begin(), prs.end(), [&](auto const& pr) { return pr.name == profile; }))
+    return "";
+  return profile;
+}
+
 maiken::Application::Application(maiken::Project const& proj, std::string const& profile)
-    : p(profile), proj(proj) {
+    : wpp(profile), p(OWN_PROFILE(proj, profile)), proj(proj) {
   ps["MKN_ROOT"] = proj.dir().real();
   m_cInfo.lib_prefix = AppVars::INSTANCE().envVar("MKN_LIB_PRE");
   m_cInfo.lib_ext = AppVars::INSTANCE().envVar("MKN_LIB_EXT");
@@ -177,7 +187,21 @@ void maiken::Application::cyclicCheck(std::vector<std::pair<std::string, std::st
 
 void maiken::Application::setSuper() {
   if (sup) return;
-  if (project().schema().super) {
+  if (!project().schema().super && !project().parentDir().empty()) {
+    // walked: its parent file's properties (with its super:'s), at file scope: before any of
+    //  its profiles, the top level too, and whichever profile the parent is built with
+    auto& parent = *Applications::INSTANCE().getOrCreate(
+        *Projects::INSTANCE().getOrCreate(mkn::kul::Dir{project().parentDir()}), "",
+        /*setup=*/false);
+    {
+      mkn::kul::os::PushDir pushd(parent.project().dir().real());
+      parent.setSuper();
+      parent.resolveProperties();
+    }
+    sup = &parent;
+    for (auto const& p : sup->properties())
+      if (!ps.count(p.first)) ps.insert(p.first, p.second);
+  } else if (project().schema().super) {
     mkn::kul::os::PushDir pushd(project().dir().real());
 
     auto const super_string = *project().schema().super;

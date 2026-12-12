@@ -5,7 +5,7 @@ name: mkn
 #  the first change after a release bumps it
 version: 0.2.5
 property:
-  DATE: 07_DEC_2026
+  DATE: 12_DEC_2026
   # dependency versions, only here: latest (master and latest the same), pinned to release tags by
   #  release.yml; CI on master builds master's: -P "$MKN_VERSIONS" (.github/workflows)
   mkn.kul.version: latest
