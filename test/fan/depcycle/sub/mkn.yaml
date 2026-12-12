@@ -1,5 +1,0 @@
-name: fan_depcycle_sub
-
-profile:
-- name: y
-  parent: ..[x]

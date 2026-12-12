@@ -1,7 +1,0 @@
-# a and b each the other's parent: an error
-name: fan_cycle_a
-
-profile:
-- name: x
-  parent: ../b[y]
-  fan: ../b

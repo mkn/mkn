@@ -91,7 +91,7 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   setupScm();
   this->resolveProperties();
   this->preSetupValidation();
-  setFanParent();  // parent: as resolved and validated in this file
+  setWalkParent();
   setupBuildDir();
   sub_initializer(*this);
 #if MKN_WITH_MKN_MOD
@@ -105,7 +105,7 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   resolveTargets();
   resolveInstall();
   applyConditionals();
-  inheritFanParent();
+  inheritWalkParent();
   resolveTests();
   ready = 1;
 }
@@ -261,8 +261,8 @@ void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
     if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
-  if (nm && fan && fan->ms) {  // a mode the parent in another file states, as its own
-    this->mode(fan->m);
+  if (nm && wp && wp->ms) {  // a mode a walked project's parent states, as its own
+    this->mode(wp->m);
     nm = 0;
   }
   if (!main_ && lang.empty()) resolveLang();

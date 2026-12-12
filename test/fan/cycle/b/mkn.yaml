@@ -1,7 +1,0 @@
-# see ../a
-name: fan_cycle_b
-
-profile:
-- name: y
-  parent: ../a[x]
-  fan: ../a

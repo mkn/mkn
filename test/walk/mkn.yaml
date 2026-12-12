@@ -1,0 +1,28 @@
+# walk: test directories as projects of their own, see test/run.py
+name: walk
+
+property:
+  walk_prop: root # a walked project's arg: uses it (its parent is its super: by default)
+
+profile:
+- name: lib
+  inc: inc
+  src: src/lib.cpp
+  mode: static
+  pub_arg: -DWALK_LIB_PUB
+
+- name: test # the root's tests, then those of the projects walked in tst, against test
+  self: lib
+  arg: -DWALK_ROOT
+  test: test_root.cpp
+  walk: tst
+
+- name: test_gpu # the same projects against test_gpu
+  self: lib
+  arg: -DWALK_GPU
+  walk: tst
+
+- name: unwalked # walks nothing: a project in tst built against it is an error
+
+- name: missing # walks a directory that does not exist: an error
+  walk: nowhere

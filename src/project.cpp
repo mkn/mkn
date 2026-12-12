@@ -35,6 +35,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/except.hpp"
 #include "mkn/kul/yaml.hpp"
 
+#include <algorithm>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -78,6 +80,22 @@ void maiken::Project::readSchema() KTHROW(ProjectException) {
     m_schema = mkn::kul::dao::read<schema::Project>(root(), file());
   } catch (mkn::kul::dao::Exception const& e) {
     KEXCEPT(ProjectException, std::string{"project file refused: "} + e.what());
+  }
+  if (!m_schema.name.empty()) return;
+  // walked: like a python package, its parent the nearest directory above with a mkn file
+  namespace fs = std::filesystem;
+  auto const here = fs::path(m_dir.real());
+  for (auto d = here.parent_path();; d = d.parent_path()) {
+    if (fs::exists(d / "mkn.yaml") || fs::exists(d / "mkn.yml")) {
+      auto const& parent = *Projects::INSTANCE().getOrCreate(mkn::kul::Dir{d.string()});
+      m_parent = parent.dir().real();
+      auto rel = here.lexically_relative(d).generic_string();
+      std::replace(rel.begin(), rel.end(), '/', '.');
+      m_schema.name = parent.schema().name + "." + rel;
+      return;
+    }
+    if (d == d.parent_path())
+      KEXCEPT(ProjectException, "no name: and no mkn file above it to be walked from\n" + file());
   }
 }
 

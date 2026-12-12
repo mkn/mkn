@@ -1,6 +1,0 @@
-# links the root, which does not list this directory: an error
-name: fan_unlisted
-
-profile:
-- name: unlisted
-  parent: ..[test]

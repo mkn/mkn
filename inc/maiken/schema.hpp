@@ -87,7 +87,7 @@ struct Src {  // src: as a map
 // the keys a profile and the file's root share
 struct Keys {
   text parent = {}, inc = {}, path = {}, lib = {}, link = {}, lang = {}, main = {}, test = {},
-       bin = {}, mode = {}, arg = {}, install = {}, out = {}, self = {}, sub = {}, fan = {},
+       bin = {}, mode = {}, arg = {}, install = {}, out = {}, self = {}, sub = {}, walk = {},
        with = {};
   std::optional<std::variant<Src, std::string>> src = {};
   std::optional<std::variant<dao::entries<std::string>, std::string>> pub_arg =
@@ -206,7 +206,7 @@ auto maiken::schema::Keys::fields(auto& self) {
                     dao::kv{"mode", self.mode},       dao::kv{"arg", self.arg},
                     dao::kv{"pub_arg", self.pub_arg}, dao::kv{"install", self.install},
                     dao::kv{"out", self.out},         dao::kv{"self", self.self},
-                    dao::kv{"sub", self.sub},         dao::kv{"fan", self.fan},
+                    dao::kv{"sub", self.sub},         dao::kv{"walk", self.walk},
                     dao::kv{"with", self.with},       dao::kv{"env", self.env},
                     dao::kv{"dep", self.dep},         dao::kv{"if_dep", self.if_dep},
                     dao::kv{"mod", self.mod},         dao::kv{"if_mod", self.if_mod},
@@ -220,11 +220,10 @@ auto maiken::schema::Profile::fields(auto& self) {
 }
 
 auto maiken::schema::Project::fields(auto& self) {
-  return std::tuple_cat(
-      std::tuple{dao::kv{"name", self.name, dao::required}, dao::kv{"version", self.version},
-                 dao::kv{"scm", self.scm}, dao::kv{"property", self.property},
-                 dao::kv{"super", self.super}, dao::kv{"ext", self.ext}},
-      Keys::fields(self), std::tuple{dao::kv{"profile", self.profile}});
+  return std::tuple_cat(std::tuple{dao::kv{"name", self.name}, dao::kv{"version", self.version},
+                                   dao::kv{"scm", self.scm}, dao::kv{"property", self.property},
+                                   dao::kv{"super", self.super}, dao::kv{"ext", self.ext}},
+                        Keys::fields(self), std::tuple{dao::kv{"profile", self.profile}});
 }
 
 auto maiken::schema::Repos::fields(auto& self) {

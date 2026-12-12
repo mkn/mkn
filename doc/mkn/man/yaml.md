@@ -21,7 +21,7 @@ src: ./src
 Values which allow property resolution are marked with `${aaa}`
 
 ```yaml
-name: name
+name: name                          # none: a walked project, see "Test directories"
 version: version                    # considered git branch for pulling
 scm: string                         # Appended to remote URLs for lookup if non concrete URL, used if concrete
 super: $directory                   # Inherit properties of project at directory, super (..) or sub directory advisable
@@ -127,8 +127,8 @@ profile:
   - name: test
     self: ${OS} ${aaa}              # dependencies on current project profiles, cycles detected
     sub: project                    # subprojects, follows "with" rules (see dependencies.md) for resolution, requires URL
-    fan: <directory> <directory>    # test directories, each a project whose profiles link this one back
-                                    # with parent: <dir>[test], see "Test directories" below
+    walk: <directory> <directory>   # directories of walked projects (mkn files without name:) built
+                                    # against this profile, see "Test directories" below
     main: test.cpp
     test: <file/regex> ${aaa}       # each match is built into its own binary under ./bin/<profile>/test
                                     # by "build" ("link"), run by the "test" command, space or line separated
@@ -248,41 +248,40 @@ the "main" tag or others with only a single value are overridden in the case the
 
 ### Test directories
 
-A profile's tests can live in directories of their own, each a project with its own `mkn.yaml`.
-The profile lists them with `fan:`, and a profile in the directory links it back as its parent,
-written `<directory>[<profile>]` (`[@]` the file's top level):
+A profile's tests can live in directories of their own, each a project with its own `mkn.yaml`
+and no `name:`, like a python package. The profile lists directories to walk with `walk:`:
 
 ```yaml
 # mkn.yaml
+name: plamn
 profile:
 - name: test
   self: lib
   test: test_main.cpp
-  fan: tst/core
+  walk: tst
 
-# tst/core/mkn.yaml
-name: core
-profile:
-- name: core
-  parent: ../..[test]
-  test: (test_\w+).cpp
-  fan: numerics           # its own directories, linked to core
+# tst/core/mkn.yaml: walked, named plamn.tst.core
+test: (test_\w+).cpp
+
+# tst/core/numerics/mkn.yaml: walked too, its parent tst/core
+test: test_bc.cpp
 ```
 
-`mkn build test -p test` builds the root's tests, then those of each listed directory's profiles
-linked to `test`, then theirs. A linked profile takes its parent's settings as they resolve in the
-parent's own file: dependencies, includes, arguments, libraries and library paths, environment,
-modules and mode, so its tests build against what the parent's do. Its `parent:` may use its own
-properties. Properties are the file's, not a profile's: a child file takes the parent's with
-`super: ..`. It does not take the parent's
-files: its sources, `main:` and `test:` are its own. Its output goes under the root project's
-`bin/@/<directory>/<profile>/`, never into the source tree.
+A mkn file without `name:` is a walked project. Its parent is the nearest directory above it with
+a mkn file, its name the parent's and its path from there, dotted. The parent is its `super:`
+unless it names one: the parent file's properties (with those it inherits) are its own at file
+scope, before any of its profiles or its top level, however it is built (`-C` too). It is built against the parent's profile of the name
+being built: `mkn build test -p test` builds the root's tests, then every walked project below
+`tst` against `test` (`-p test_gpu` the same ones against `test_gpu`). A walked project with a
+profile of that name uses it, else its top level. It takes the parent's settings as they resolve
+in the parent's own file: dependencies, includes, arguments, libraries and library paths,
+environment, modules and mode, so its tests build against what the parent's do. It does not take
+the parent's files: its sources, `main:` and `test:` are its own. Its output goes under the root
+project's `bin/@/<directory>/<profile>/`, never into the source tree.
 
-`mkn -C tst/core build test -p core` builds that directory alone, with the same settings and output
-directory. Both ends are checked: a `parent:` whose directory does not list it, a listed directory
-with no profile linked to any of the listing file's profiles, or a cycle, is an error. A listed
-directory with no profile linked to the one being built adds nothing (a directory can hold a profile
-for `test` and another for `test_gpu`).
+The walk does not enter a directory whose mkn file has a `name:`: that is a project of its own.
+`mkn -C tst/core build test -p test` builds that directory alone, with the same settings and
+output directory; a walked project whose root profile walks no directory holding it is an error.
 
 ## SCM
 

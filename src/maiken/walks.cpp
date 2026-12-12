@@ -44,15 +44,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 mkn::kul::Generator<YAML::Node> maiken::Application::profileNodes() const {
   auto const& root = project().root();
   std::vector<YAML::Node> nodes;
-  if (p.empty()) nodes.push_back(root);
   if (root[STR_PROFILE])
     for (auto const& n : root[STR_PROFILE]) nodes.push_back(n);
   auto const parent = [this](YAML::Node const& n) {
-    return inFileParent(n[STR_PARENT] ? schema::text{n[STR_PARENT].Scalar()} : schema::text{});
+    return n[STR_PARENT] ? Properties::RESOLVE(*this, n[STR_PARENT].Scalar()) : std::string{};
   };
-  for (auto const& n :
-       mkn::kul::yaml::chain(nodes, p.empty() ? root[STR_NAME].Scalar() : p, STR_NAME, parent))
-    co_yield n;
+  auto name = p;  // the top level first (it has no name: if walked), then its parent: chain
+  if (p.empty()) {
+    co_yield root;
+    name = parent(root);
+  }
+  if (name.empty()) co_return;
+  for (auto const& n : mkn::kul::yaml::chain(nodes, name, STR_NAME, parent)) co_yield n;
 }
 
 mkn::kul::Generator<maiken::Application*> maiken::Application::dependencyWalk(
@@ -74,6 +77,6 @@ mkn::kul::Generator<maiken::schema::Keys const*> maiken::Application::profileKey
         std::find_if(keys.begin(), keys.end(), [&](auto const& k) { return *k.first == name; });
     if (it == keys.end()) co_return;
     co_yield it->second;
-    name = inFileParent(it->second->parent);
+    name = it->second->parent ? Properties::RESOLVE(*this, *it->second->parent) : std::string{};
   }
 }

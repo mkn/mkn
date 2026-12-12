@@ -52,7 +52,7 @@ void maiken::Application::addCLIArgs(mkn::kul::cli::Args const& args) {
       return v;
     };
 
-    // each once: a fan child inherits its parent's, then gets them for its own dependencies
+    // each once: a walked project inherits its parent's, then gets them for its own dependencies
     auto const has_inc = [&a](std::string const& s) {
       return std::any_of(a.incs.begin(), a.incs.end(), [&](auto const& i) { return i.first == s; });
     };

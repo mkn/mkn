@@ -1,0 +1,2 @@
+# under a named project: walked from it, never from the root's walk
+test: test_inner.cpp

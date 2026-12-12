@@ -182,8 +182,8 @@ def pub(project, args=(), ok=True, has=(), lacks=(), once=()):
 SOURCES = ["src/a.cpp", "src/b.cpp", "main.cpp"]  # test/incremental
 BASE_STATIC = ["BASE_PUB", "BASE_OS", "BASE_STATIC", "BASE_GXX"]
 
-# fan's archive on a link line: -lfan (gcc, clang) or fan.lib (MSVC's link)
-LIB_FAN = ("-lfan", "fan.lib")
+# walk's archive on a link line: -lwalk (gcc, clang) or walk.lib (MSVC's link)
+LIB_WALK = ("-lwalk", "walk.lib")
 
 CASES = [
     # settings files' properties: their own, -X replacing them and those built from them, -P not
@@ -323,29 +323,33 @@ CASES = [
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),
-    # fan: directories listed by a profile, each a project whose profile links it back (parent:
-    #  dir[profile]): its parent's settings (the library's headers, public args and archive), its
-    #  own tests, built after the parent's into its bin/@/<path>/<profile>/, from the root or -C
-    *[dict(name=f"fan: {' '.join(args)}", cwd=os.path.join(TEST, "fan"), args=["build", "-R", *args],
-           ok=ok, has=has, lacks=lacks, slashes=True)
+    # walk: a profile's directories walked for mkn files without name:, each a project whose
+    #  parent is the nearest mkn file above it: its parent's settings (the library's headers,
+    #  public args and archive) as of the profile it is built against, its own tests, built after
+    #  the parent's into the root's bin/@/<path>/<profile>/, from the root or -C. Not into a named
+    #  project
+    *[dict(name=f"walk: {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", *args], ok=ok, has=has, lacks=lacks, slashes=True)
       for args, ok, has, lacks in [
           (["-p", "test"], True,
-           ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE",
-            "-DFAN_LIB_PUB", "-DFAN_PROP=root", "fan/inc", LIB_FAN, "fan/bin/@/tst/core/",
-            "fan/bin/@/tst/numerics/numerics/"],
-           ["test_gpu.cpp", "-DFAN_GPU"]),
-          (["-C", "tst/numerics", "-p", "numerics"], True,
-           ["test_bc.cpp", "-DFAN_ROOT", "-DFAN_CORE", "-DFAN_LIB_PUB", "fan/inc", LIB_FAN,
-            "fan/bin/@/tst/numerics/numerics/"],
+           ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "-DWALK_ROOT", "-DWALK_TST",
+            "-DWALK_LIB_PUB", "-DWALK_PROP=root_tst", "-DWALK_NUM=root_tst_num", "walk/inc",
+            LIB_WALK, "walk/bin/@/tst/test/",
+            "walk/bin/@/tst/numerics/test/"],
+           ["test_gpu.cpp", "-DWALK_GPU", "test_inner.cpp"]),
+          (["-C", "tst/numerics", "-p", "test"], True,
+           ["test_bc.cpp", "-DWALK_ROOT", "-DWALK_TST", "-DWALK_NUM=root_tst_num", "-DWALK_LIB_PUB",
+            "walk/inc", LIB_WALK, "walk/bin/@/tst/numerics/test/"],
            ["test_root.cpp", "test_core.cpp"]),
-          (["-C", "tst", "-p", "core"], True,  # alone: not numerics, which it lists
-           ["test_core.cpp", "-DFAN_ROOT", "-DFAN_PROP=root"], ["test_bc.cpp", "test_root.cpp"]),
-          (["-p", "test_gpu"], True, ["test_gpu.cpp", "-DFAN_GPU", "fan/bin/@/tst/gpu/"],
-           ["test_core.cpp", "-DFAN_ROOT"]),
-          (["-C", "unlisted", "-p", "unlisted"], False, ["has no fan: entry for"], []),
-          (["-p", "stale"], False, ["has no profile with parent: linking"], []),
-          (["-C", "cycle/a", "-p", "x"], False, ["parent: cycle at"], []),
-          (["-C", "depcycle", "-p", "x"], False, ["parent: cycle at"], [])]],
+          (["-C", "tst", "-p", "test"], True,  # alone: not numerics, below it
+           ["test_core.cpp", "-DWALK_ROOT", "-DWALK_PROP=root_tst"], ["test_bc.cpp", "test_root.cpp"]),
+          (["-p", "test_gpu"], True,
+           ["test_gpu.cpp", "test_bc.cpp", "-DWALK_GPU", "walk/bin/@/tst/test_gpu/"],
+           ["test_core.cpp", "-DWALK_ROOT", "-DWALK_TST", "test_inner.cpp"]),
+          (["-C", "tst", "-p", "unwalked"], False, ["walks no directory holding"], []),
+          (["-C", "tst", "-p", "nosuch"], False, ["walked: profile not found: nosuch"], []),
+          (["-p", "missing"], False, ["walk: directory does not exist"], []),
+          (["-C", "depcycle", "-p", "x"], False, ["walked: cycle at"], [])]],
 ]
 
 
@@ -474,7 +478,7 @@ def run(mkn, case):
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:
         errors.append(f"exit {result.returncode}, expected {'0' if case['ok'] else 'failure'}")
-    # a tuple: any one of its forms (a linker's: -lfan or fan.lib)
+    # a tuple: any one of its forms (a linker's: -lwalk or walk.lib)
     errors += [f"missing {s!r}" for s in case["has"]
                if not any(f in out for f in (s if isinstance(s, tuple) else (s,)))]
     errors += [f"unexpected '{s}'" for s in case["lacks"] if s in out]

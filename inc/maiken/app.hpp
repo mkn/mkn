@@ -170,12 +170,13 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void applyConditionals() KTHROW(mkn::kul::Exception);
   void resolveTests();
   void setSuper();
-  // fan: a profile's parent: in another file, dir[profile], see src/maiken/fan.cpp
-  void setFanParent();
-  void inheritFanParent();
-  std::vector<std::string> fanDirs() const;  // the chain's fan: directories, real paths
-  Application const& fanTop() const;         // the end of the parent: links to other files
-  static std::vector<Application*> FAN_CHILDREN(std::vector<Application*> const& roots);
+  // walk: a walked project's parent (a mkn file above it), see src/maiken/walk.cpp
+  void setWalkParent();
+  void inheritWalkParent();
+  std::vector<std::string> walkDirs() const;  // the profile chain's walk: directories, real paths
+  Application const& walkTop() const;         // the first named project up the walked parents
+  static std::vector<Application*> WALKED(std::vector<Application*> const& roots);
+  static std::string OWN_PROFILE(Project const& proj, std::string const& profile);
   void showConfig(bool force = 0);
   void showTree() const;
   void showTreeRecursive(uint8_t i) const;
@@ -264,9 +265,6 @@ class MKN_KUL_PUBLISH Application : public Constants {
   static void showHelp();
 
  public:
-  // parent: resolved, "" if none or a dir[profile] in another file (setFanParent)
-  std::string inFileParent(schema::text const& parent) const;
-
   Application(maiken::Project const& proj, std::string const& profile = "");
   Application(Application const& a) = delete;
   Application(Application const&& a) = delete;
@@ -402,10 +400,11 @@ class MKN_KUL_PUBLISH Application : public Constants {
   bool ms = 0;  // ms: mode stated, by a profile's mode: or -K/-S
   Application const* par = nullptr;
   Application* sup = nullptr;
-  Application* fan = nullptr;  // the parent: profile in another file
+  Application* wp = nullptr;  // a walked project's parent
   compiler::Mode m{compiler::Mode::SHAR};
   std::string arg, bin, lang, lnk, out, scr, scv;
   std::optional<Source> main_;
+  std::string const wpp;  // asked for: a walked project's parent's profile (p, if its own)
   std::string const p;
   mkn::kul::Dir bd, inst;
   std::unordered_map<This const*, YAML::Node> modIArgs, modCArgs, modLArgs, modTArgs, modPArgs;
