@@ -22,7 +22,7 @@ profile:
   arg: -DWALK_GPU
   walk: tst
 
-- name: unwalked # walks nothing: a project in tst built against it is an error
+- name: unwalked # walks nothing: a project in tst is built against it alone (-C)
 
 - name: missing # walks a directory that does not exist: an error
   walk: nowhere

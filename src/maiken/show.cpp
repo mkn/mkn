@@ -48,8 +48,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <cstring>
 #include <initializer_list>
+#include <filesystem>
 #include <sstream>
+#include <functional>
 #include <string>
+
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -236,20 +239,68 @@ void maiken::Application::showProfiles() {
   }
 }
 
+// each project[profile] once, numbered depth first, under the first that depends on it; a line
+//  ends with the numbers of its dependencies shown elsewhere
 void maiken::Application::showTree() const {
+  std::unordered_map<Application const*, std::size_t> ids{{this, 0}};
+  std::unordered_map<Application const*, std::vector<Application const*>> below;
+  std::unordered_map<Application const*, std::vector<std::size_t>> elsewhere;
+  std::function<void(Application const&)> number = [&](Application const& a) {
+    for (auto const* d : a.deps)
+      if (auto const [it, first] = ids.emplace(d, ids.size()); first) {
+        below[&a].push_back(d);
+        number(*d);
+      } else
+        elsewhere[&a].push_back(it->second);
+  };
+  number(*this);
+  std::function<void(Application const&, std::size_t)> show = [&](Application const& a,
+                                                                  std::size_t const depth) {
+    std::stringstream ss;
+    ss << " " << std::string(depth, '+') << (depth ? " " : "") << ids[&a] << " "
+       << a.project().schema().name << "[" << (a.p.empty() ? "@" : a.p) << "]";
+    if (auto const& e = elsewhere[&a]; !e.empty()) {
+      ss << " [";
+      for (std::size_t k = 0; k < e.size(); ++k) ss << (k ? ", " : "") << e[k];
+      ss << "]";
+    }
+    KOUT(NON) << ss.str();
+    for (auto const* d : below[&a]) show(*d, depth + 1);
+  };
   KOUT(NON) << "++++++++ PROJECT TREE ++++++++";
-  KOUT(NON) << " " << this->project().schema().name << "[" << (this->p.empty() ? "@" : this->p)
-            << "]";
-  showTreeRecursive(1);
+  show(*this, 0);
+  showWalk();
   KOUT(NON) << "++++++++++++++++++++++++++++++";
 }
 
-void maiken::Application::showTreeRecursive(uint8_t i) const {
-  for (auto* const d : deps) {
-    std::stringstream ss;
-    for (size_t r = 0; r < i; r++) ss << "+";
-    KOUT(NON) << " " << ss.str() << " " << d->project().schema().name << "["
-              << (d->p.empty() ? "@" : d->p) << "]";
-    d->showTreeRecursive((++i)--);
+// walk: a walked project's parents it inherits from, else the projects its walk: builds against
+//  this profile: each at the top (~) by its name, below a walked parent by its own part (+ a level)
+void maiken::Application::showWalk() const {
+  auto const name = [](Application const& a) {
+    return a.project().schema().name + "[" + (a.wpp.empty() ? "@" : a.wpp) + "]";
+  };
+  auto const& top = walkTop();
+  auto const rel = [&](Application const& a) {
+    return std::filesystem::path(a.project().dir().real())
+        .lexically_relative(top.project().dir().real())
+        .generic_string();
+  };
+  if (wp) {
+    KOUT(NON) << " walked from:";
+    for (auto const* a = wp; a; a = a->wp) KOUT(NON) << " ~ " << name(*a) << " " << rel(*a);
+    return;
+  }
+  auto const walked = WALKED({const_cast<Application*>(this)});
+  if (walked.empty()) return;
+  KOUT(NON) << " walked [" << (p.empty() ? "@" : p) << "]:";
+  for (auto const* a : walked) {  // under a walked parent: its name's own part, a + a level
+    std::size_t depth = 0;
+    for (auto const* w = a->wp; w && w != this; w = w->wp) ++depth;
+    auto const& n = a->project().schema().name;
+    if (depth == 0)
+      KOUT(NON) << " ~ " << n;
+    else
+      KOUT(NON) << " " << std::string(depth, '+') << "  "
+                << n.substr(a->wp->project().schema().name.size());
   }
 }

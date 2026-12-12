@@ -279,9 +279,22 @@ environment, modules and mode, so its tests build against what the parent's do. 
 the parent's files: its sources, `main:` and `test:` are its own. Its output goes under the root
 project's `bin/@/<directory>/<profile>/`, never into the source tree.
 
+A mkn file with only comments marks a directory, like an empty `__init__.py`: a walked project
+with nothing of its own, a parent for those below it. `mkn tree -p test` lists what `test`
+walks, the top by its name and those below by their own part:
+
+```
+ walked [test]:
+ ~ plamn.tst.plamn.core
+ +  .boundary
+ +  .data
+ ++  .particles
+```
+
 The walk does not enter a directory whose mkn file has a `name:`: that is a project of its own.
 `mkn -C tst/core build test -p test` builds that directory alone, with the same settings and
-output directory; a walked project whose root profile walks no directory holding it is an error.
+output directory, whether or not the profile walks it: `walk:` is what the root builds, the
+filesystem is what a walked project's parent is.
 
 ## SCM
 

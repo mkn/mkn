@@ -77,7 +77,11 @@ mkn::kul::yaml::Validator maiken::Project::validator() const {
 
 void maiken::Project::readSchema() KTHROW(ProjectException) {
   try {
-    m_schema = mkn::kul::dao::read<schema::Project>(root(), file());
+    // an empty file (comments only): a walked project marking a directory, like __init__.py
+    if (root().IsNull())
+      m_schema = {};
+    else
+      m_schema = mkn::kul::dao::read<schema::Project>(root(), file());
   } catch (mkn::kul::dao::Exception const& e) {
     KEXCEPT(ProjectException, std::string{"project file refused: "} + e.what());
   }

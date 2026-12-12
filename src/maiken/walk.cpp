@@ -63,12 +63,6 @@ bool has_mkn_file(std::filesystem::path const& d) {
   return std::filesystem::exists(d / "mkn.yaml") || std::filesystem::exists(d / "mkn.yml");
 }
 
-// dir is under (or is) top
-bool under(std::string const& dir, std::string const& top) {
-  auto const rel = std::filesystem::path(dir).lexically_relative(top);
-  return !rel.empty() && *rel.begin() != "..";
-}
-
 template <typename T>
 void add_missing(std::vector<T>& to, std::vector<T> const& from) {
   for (auto const& v : from)
@@ -110,13 +104,6 @@ void maiken::Application::setWalkParent() {
   if (!wp->ready)
     KEXIT(1,
           "walked: cycle at " + proj.file() + "[" + profile_name(wpp) + "]\n" + project().file());
-
-  auto const& top = walkTop();
-  auto const dirs = top.walkDirs();
-  if (std::none_of(dirs.begin(), dirs.end(),
-                   [&](auto const& d) { return under(project().dir().real(), d); }))
-    KEXIT(1, "walked: " + top.project().file() + "[" + profile_name(wpp) +
-                 "] walks no directory holding " + project().dir().real());
 }
 
 void maiken::Application::inheritWalkParent() {

@@ -179,7 +179,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   static std::string OWN_PROFILE(Project const& proj, std::string const& profile);
   void showConfig(bool force = 0);
   void showTree() const;
-  void showTreeRecursive(uint8_t i) const;
+  void showWalk() const;  // tree: the walked projects, or a walked one's parents
   void cyclicCheck(std::vector<std::pair<std::string, std::string>> const& apps) const
       KTHROW(mkn::kul::Exception);
   void showProfiles();
