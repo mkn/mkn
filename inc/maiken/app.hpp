@@ -398,11 +398,12 @@ class MKN_KUL_PUBLISH Application : public Constants {
   Application const* par = nullptr;
   Application* sup = nullptr;
   Application* wp = nullptr;  // a walked project's parent
+  bool fnd = 0;               // findables() done: a walked parent's before its children copy
   compiler::Mode m{compiler::Mode::SHAR};
   std::string arg, bin, lang, lnk, out, scr, scv;
   std::optional<Source> main_;
   std::string const wpp;  // asked for: a walked project's parent's profile (p, if its own)
-  std::string const p;
+  std::string p;          // OWN_PROFILE(wpp) again once -u / -U reloaded the file
   mkn::kul::Dir bd, inst;
   std::unordered_map<This const*, YAML::Node> modIArgs, modCArgs, modLArgs, modTArgs, modPArgs;
   maiken::Project const& proj;

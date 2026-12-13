@@ -41,7 +41,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 void maiken::Application::findables() {
-  if (!this->ro && !this->wp) return;  // roots and walked projects, as -C builds them
+  if (fnd || (!this->ro && !this->wp)) return;  // roots and walked projects, as -C builds them
+  fnd = 1;
 
   auto try_find_file = [&](auto const& k, [[maybe_unused]] auto const& l,
                            std::vector<std::string> const ts,

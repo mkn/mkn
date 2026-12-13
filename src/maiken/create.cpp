@@ -395,7 +395,8 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     child->ig = 0;
     child->buildDepVec(AppVars::INSTANCE().dependencyString());
     child->addCLIArgs(args);  // its own dependencies too; what it inherited has them
-    child->findables();       // its own lib: too, as when built alone (-C)
+    mkn::kul::os::PushDir pushd(child->project().dir().real());
+    child->findables();  // its own lib: too, as when built alone (-C), in its directory
     apps.emplace_back(child);
   }
   return apps;

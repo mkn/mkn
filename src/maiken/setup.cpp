@@ -118,6 +118,7 @@ void maiken::Application::setupScm() KTHROW(mkn::kul::Exception) {
     updateWalkParents(AppVars::INSTANCE().fupdate());
     scmUpdate(AppVars::INSTANCE().fupdate());
     Projects::INSTANCE().reload(proj);
+    p = OWN_PROFILE(project(), wpp);  // the update may have added or removed the profile
   }
   setSuper();
   if (scr.empty()) scr = project().schema().name;

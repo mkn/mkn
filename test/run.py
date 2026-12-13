@@ -389,6 +389,13 @@ CASES = [
            lacks=[], settings="super: settings\nfind:\n  walkfound:\n    inc: " +
            os.path.join(TEST, "walk", "found", "finc").replace("\\", "/") + "\n")
       for args in ([], ["-C", "found"])],
+    # relative find: lines from the walked project's directory; its walked child (child) inherits
+    #  the includes found, as its parent resolves them before the child copies them
+    *[dict(name=f"walk: find: relative {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", "-p", "found", *args], ok=True,
+           has=["test_found.cpp", *child], lacks=[],
+           settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n")
+      for args, child in (([], ["test_child.cpp"]), (["-C", "found"], []))],
     # .mkn.yaml and .mkn.yml where there is no mkn.yaml or mkn.yml: a root, its walked project
     *[dict(name=f"walk: dot files {' '.join(args)}", cwd=os.path.join(TEST, "walk_dot"),
            args=["build", "-R", "-p", "test", *args], ok=True, has=["test_dot.cpp", "-DWALK_DOT"],

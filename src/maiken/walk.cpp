@@ -123,6 +123,10 @@ void maiken::Application::updateWalkParents(bool const& f) {
 
 void maiken::Application::inheritWalkParent() {
   if (!wp) return;
+  {  // the parent's lib: found includes and paths first, in its directory (relative find: lines)
+    mkn::kul::os::PushDir pushd(wp->project().dir().real());
+    wp->findables();
+  }
   auto const& pa = *wp;
   arg += pa.arg;
   lnk += pa.lnk;
