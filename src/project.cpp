@@ -85,13 +85,14 @@ void maiken::Project::readSchema() KTHROW(ProjectException) {
   } catch (mkn::kul::dao::Exception const& e) {
     KEXCEPT(ProjectException, std::string{"project file refused: "} + e.what());
   }
+  m_parent.clear();  // a reload's schema decides it again
   if (!m_schema.name.empty()) return;
   // walked: like a python package, its parent the nearest directory above with a mkn file
   namespace fs = std::filesystem;
   auto const here = fs::path(m_dir.real());
   for (auto d = here.parent_path();; d = d.parent_path()) {
-    if (fs::exists(d / "mkn.yaml") || fs::exists(d / "mkn.yml")) {
-      auto const& parent = *Projects::INSTANCE().getOrCreate(mkn::kul::Dir{d.string()});
+    if (auto const f = Projects::FILE_IN(mkn::kul::Dir{d.string()})) {
+      auto const& parent = *Projects::INSTANCE().getOrCreate(*f);
       m_parent = parent.dir().real();
       auto rel = here.lexically_relative(d).generic_string();
       std::replace(rel.begin(), rel.end(), '/', '.');

@@ -115,8 +115,9 @@ class Runner : public Constants {
 };
 }  // namespace maiken
 
+// tests and runs work from the named project's directory: a walked one's top, -C <dir> or not
 void maiken::Application::test() {
-  mkn::kul::os::PushDir pushd(this->project().dir());
+  mkn::kul::os::PushDir pushd(walkTop().project().dir());
   mkn::kul::Dir testsD(buildDir().join("test"));
   if (testsD) {
     for (auto const& file : testsD.files()) {
@@ -133,6 +134,7 @@ void maiken::Application::test() {
 
 void maiken::Application::run(bool dbg) {
   if (!main_) return;
+  mkn::kul::os::PushDir pushd(walkTop().project().dir());
   auto const exeFile = this->binaryFile();
   auto const exe = exeFile.name();
   for (auto const& file : buildDir().files(false)) {

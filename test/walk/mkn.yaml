@@ -32,3 +32,14 @@ profile:
 
 - name: missing # walks a directory that does not exist: an error
   walk: nowhere
+
+- name: repeats # the parent's libraries in their order, repeats too: A B A for static archives
+  self: lib
+  lib: rep_a rep_b rep_a
+  walk: tst/numerics
+
+- name: found # found's own lib: found through the settings' find:, from here as with -C found
+  walk: found
+
+- name: cwd # a walked project's tests run in the named project's directory: this one
+  walk: cwd

@@ -1,0 +1,2 @@
+# walked: its test runs in the root's directory, built from there or with -C cwd
+test: test_cwd.cpp

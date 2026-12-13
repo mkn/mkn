@@ -132,6 +132,7 @@ profile:
     main: test.cpp
     test: <file/regex> ${aaa}       # each match is built into its own binary under ./bin/<profile>/test
                                     # by "build" ("link"), run by the "test" command, space or line separated
+                                    # an existing file by its name first, else a regex; a directory too
     out: ${aaa}                     # override default binary/library name
     install: ${aaa}                 # install binary or library to directory specified
                                     # library naming convention is libname_profile.a/so if linux, name_profile.lib if windows
@@ -274,8 +275,9 @@ scope, before any of its profiles or its top level, however it is built (`-C` to
 being built: `mkn build test -p test` builds the root's tests, then every walked project below
 `tst` against `test` (`-p test_gpu` the same ones against `test_gpu`). A walked project with a
 profile of that name uses it, else its top level. It takes the parent's settings as they resolve
-in the parent's own file: dependencies, includes, arguments, libraries and library paths,
-environment, modules and mode, so its tests build against what the parent's do. It does not take
+in the parent's own file: dependencies, includes, arguments, libraries (in their order, repeats
+too) and library paths, environment, modules and mode, so its tests build against what the
+parent's do. Its own `lib:` entries are looked up in the settings' `find:` as the root's are. It does not take
 the parent's files: its sources, `main:` and `test:` are its own. Its output goes under the root
 project's `bin/@/<directory>/<profile>/`, never into the source tree.
 
@@ -294,7 +296,13 @@ walks, the top by its name and those below by their own part:
 The walk does not enter a directory whose mkn file has a `name:`: that is a project of its own.
 `mkn -C tst/core build test -p test` builds that directory alone, with the same settings and
 output directory, whether or not the profile walks it: `walk:` is what the root builds, the
-filesystem is what a walked project's parent is.
+filesystem is what a walked project's parent is. Its tests and `run` work in the walk's top
+directory, the nearest named project's, as the root's own tests do, `-C` or not; `-C` into a
+directory with a named project works in that directory. With `-u`/`-U` the parents' checkouts
+update before a walked project reads its own file.
+
+A directory's mkn file is `mkn.yaml` or `mkn.yml`, else `.mkn.yaml` or `.mkn.yml`, for the root,
+walked projects, their parents and dependencies alike.
 
 ## SCM
 

@@ -1,0 +1,3 @@
+# walked: a library of its own, its headers' directory found by the settings' find:
+lib: walkfound
+test: test_found.cpp

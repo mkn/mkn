@@ -173,6 +173,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void setSuper();
   // walk: a walked project's parent (a mkn file above it), see src/maiken/walk.cpp
   void setWalkParent();
+  void updateWalkParents(bool const& f);  // -u / -U: the parents' checkouts, top first
   void inheritWalkParent();
   std::vector<std::string> walkDirs() const;  // the profile chain's walk: directories, real paths
   Application const& walkTop() const;         // the first named project up the walked parents

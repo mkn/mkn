@@ -331,11 +331,24 @@ CASES = [
       for p, ext in [("missing", "cpp"), ("missing_unbuilt", "cp")]],
     dict(name="test: unmatched", cwd=os.path.join(TEST, "test_regex"),
          args=["build", "-R", "-p", "unmatched"], ok=True, has=[], lacks=["test does not exist"]),
+    # a file's own name first, then a pattern: test(lit).cpp, not testlit.cpp that it matches
     dict(name="test: literal_parens", cwd=os.path.join(TEST, "test_regex"),
-         args=["build", "-R", "-p", "literal_parens"], ok=True, has=["test(lit).cpp"], lacks=[]),
+         args=["build", "-R", "-p", "literal_parens"], ok=True, has=["test(lit).cpp"],
+         lacks=["testlit.cpp"]),
+    # an existing directory by its name, (v1), then the file's pattern
+    dict(name="test: literal_dir", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "literal_dir"], ok=True, has=["outer/(v1)/test_one.cpp"],
+         lacks=[], slashes=True),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),
+    # the same checkout as its default, a profile, its default again: each once
+    dict(name="dep: profiles", cwd=os.path.join(TEST, "dep_profiles"), args=["tree"], ok=True,
+         has=["b[named]"], lacks=[], once=["b[@]"]),
+    # [profile] comes last: an error, not the rest dropped
+    dict(name="dep: profile first", cwd=os.path.join(TEST, "dep_forms"),
+         args=["build", "-R", "-p", "profile_first"], ok=False, has=["[profile] comes last"],
+         lacks=[]),
     # walk: a profile's directories walked for mkn files without name:, each a project whose
     #  parent is the nearest mkn file above it: its parent's settings (the library's headers,
     #  public args and archive) as of the profile it is built against, its own tests, built after
@@ -366,7 +379,20 @@ CASES = [
           (["-p", "deep"], True, ["test_bc.cpp", "walk/bin/@/tst/numerics/deep/"],
            ["test_core.cpp", "test_leaf.cpp"]),
           (["-p", "missing"], False, ["walk: directory does not exist"], []),
-          (["-C", "depcycle", "-p", "x"], False, ["walked: cycle at"], [])]],
+          (["-C", "depcycle", "-p", "x"], False, ["walked: cycle at"], []),
+          # the parent's libraries in their order, repeats too (static archives: A B A)
+          (["-p", "repeats"], True,
+           [("-lrep_a -lrep_b -lrep_a", "rep_a.lib rep_b.lib rep_a.lib"), "test_bc.cpp"], [])]],
+    # a walked project's own lib: found through the settings' find:, from the root as with -C
+    *[dict(name=f"walk: find: {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", "-p", "found", *args], ok=True, has=["test_found.cpp", "-Ifinc"],
+           lacks=[], settings="super: settings\nfind:\n  walkfound:\n    inc: " +
+           os.path.join(TEST, "walk", "found", "finc").replace("\\", "/") + "\n")
+      for args in ([], ["-C", "found"])],
+    # .mkn.yaml and .mkn.yml where there is no mkn.yaml or mkn.yml: a root, its walked project
+    *[dict(name=f"walk: dot files {' '.join(args)}", cwd=os.path.join(TEST, "walk_dot"),
+           args=["build", "-R", "-p", "test", *args], ok=True, has=["test_dot.cpp", "-DWALK_DOT"],
+           lacks=[]) for args in ([], ["-C", "tst"])],
     # tree: the walked projects, the walk's top by its name, those below by their own part
     dict(name="walk: tree", cwd=os.path.join(TEST, "walk"), args=["tree", "-p", "test"], ok=True,
          has=["walked [test]:", " ~ walk.tst\n", " +  .marker\n", " ++  .leaf\n", " +  .numerics\n"],
@@ -399,6 +425,10 @@ CASES += [
     dict(name="paths inc_csv_two", cwd=os.path.join(TEST, "paths"),
          args=["build", "-R", "-p", "inc_csv_two"], ok=False, has=["include invalid format"],
          lacks=[]),
+    # a walked project's tests run in the named project's directory, from it or with -C cwd
+    *[dict(name=f"walk: tests' directory {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "test", "-p", "cwd", *args], ok=True, has=(), lacks=(),
+           lines=["walk top"], copy=True) for args in ([], ["-C", "cwd"])],
     # a dependency installed to "inst dir": linked from there
     real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
 ]
@@ -476,7 +506,8 @@ def run(mkn, case):
         if case.get("copy"):  # a real build: in a copy, so nothing is written under test/
             cwd = shutil.copytree(cwd, os.path.join(home, "a project"))
         if "settings" in case:
-            settings = os.path.join(home, "settings.yaml")
+            # not "settings.yaml": super: settings names the default
+            settings = os.path.join(home, "case.yaml")
             with open(settings, "w") as f:
                 f.write(case["settings"])
             args = [*args, "-x", settings]

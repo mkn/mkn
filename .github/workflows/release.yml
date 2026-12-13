@@ -49,7 +49,8 @@ jobs:
         fi
         if [ "$BASE" = master ]; then  # master's CI builds master's dependencies
           pins=$(yq '.property // {} | keys | .[] | select(. == "*.version")' mkn.yaml | sed 's/$/=master/' |
-            sed "s/^mkn\.kul\.version=master$/mkn.kul.version=${MKN_KUL_GIT:-master}/" | paste -sd, -)
+            awk -v b="${MKN_KUL_GIT:-master}" '$0 == "mkn.kul.version=master" { $0 = "mkn.kul.version=" b } 1' |
+            paste -sd, -)  # awk: a branch name is never pattern syntax (feature/x)
           echo "pins=$pins" | tee -a "$GITHUB_OUTPUT"
           exit 0
         fi

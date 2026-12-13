@@ -42,7 +42,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/map.hpp"
 
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -103,11 +105,15 @@ class Projects {
     static Projects p;
     return p;
   }
+  // a directory's mkn file: mkn.yaml or mkn.yml, else .mkn.yaml or .mkn.yml
+  static std::optional<mkn::kul::File> FILE_IN(mkn::kul::Dir const& d) {
+    for (auto const* const name : {"mkn.yaml", "mkn.yml", ".mkn.yaml", ".mkn.yml"})
+      if (mkn::kul::File f(name, d); f.is()) return f;
+    return std::nullopt;
+  }
   Project const* getOrCreate(mkn::kul::Dir const& d) {
     if (!d) KEXCEPT(ProjectException, "Directory does not exist:\n" + d.path());
-    mkn::kul::File f("mkn.yaml", d);
-    if (!f && mkn::kul::File("mkn.yml", d).is()) f = mkn::kul::File("mkn.yml", d);
-    return getOrCreate(f);
+    return getOrCreate(FILE_IN(d).value_or(mkn::kul::File("mkn.yaml", d)));
   }
   Project const* getOrCreate(mkn::kul::File const& f) {
     if (!f.is()) KEXCEPT(ProjectException, "project file does not exist:\n" + f.full());
