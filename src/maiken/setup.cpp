@@ -91,6 +91,7 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   setupScm();
   this->resolveProperties();
   this->preSetupValidation();
+  setWalkParent();
   setupBuildDir();
   sub_initializer(*this);
 #if MKN_WITH_MKN_MOD
@@ -104,7 +105,9 @@ void maiken::Application::setup() KTHROW(mkn::kul::Exception) {
   resolveTargets();
   resolveInstall();
   applyConditionals();
+  inheritWalkParent();
   resolveTests();
+  ready = 1;
 }
 
 // scm: (else the project's name) and super:, after -u / -U updated the project
@@ -248,6 +251,10 @@ void maiken::Application::resolveTargets() KTHROW(mkn::kul::Exception) {
     if (lang.empty() && keys->lang) lang = *keys->lang;
   }
 
+  if (nm && wp && wp->ms) {  // a mode a walked project's parent states, as its own
+    this->mode(wp->m);
+    nm = 0;
+  }
   if (!main_ && lang.empty()) resolveLang();
   if (par) {
     if (main_ && lang.empty()) lang = main_->in.substr(main_->in.rfind(".") + 1);

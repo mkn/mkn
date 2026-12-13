@@ -1,0 +1,11 @@
+# walked: no name:, its parent ../mkn.yaml (lib's headers and library, the args of the profile
+#  it is built against), named walk.tst
+property:
+  tst_prop: ${walk_prop}_tst # its parent's properties at file scope, before any profile
+
+arg: -DWALK_TST -DWALK_PROP=${tst_prop} -DWALK_BASE=${walk_base}
+test: test_core.cpp
+
+profile:
+- name: test_gpu # its own, against the parent's test_gpu
+  test: test_gpu.cpp

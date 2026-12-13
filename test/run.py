@@ -182,6 +182,9 @@ def pub(project, args=(), ok=True, has=(), lacks=(), once=()):
 SOURCES = ["src/a.cpp", "src/b.cpp", "main.cpp"]  # test/incremental
 BASE_STATIC = ["BASE_PUB", "BASE_OS", "BASE_STATIC", "BASE_GXX"]
 
+# walk's archive on a link line: -lwalk (gcc, clang) or walk.lib (MSVC's link)
+LIB_WALK = ("-lwalk", "walk.lib")
+
 CASES = [
     # settings files' properties: their own, -X replacing them and those built from them, -P not
     sprop(has=["-DSP_FLAG=from_file ", "-DSP_DERIVED=from_file_derived "]),
@@ -333,6 +336,41 @@ CASES = [
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),
+    # walk: a profile's directories walked for mkn files without name:, each a project whose
+    #  parent is the nearest mkn file above it: its parent's settings (the library's headers,
+    #  public args and archive) as of the profile it is built against, its own tests, built after
+    #  the parent's into the root's bin/@/<path>/<profile>/, from the root or -C. Not into a named
+    #  project
+    *[dict(name=f"walk: {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", *args], ok=ok, has=has, lacks=lacks, slashes=True)
+      for args, ok, has, lacks in [
+          (["-p", "test"], True,
+           ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "test_leaf.cpp", "-DWALK_ROOT", "-DWALK_TST",
+            "-DWALK_LIB_PUB", "-DWALK_PROP=root_tst", "-DWALK_NUM=root_tst_num", "walk/inc",
+            "-DWALK_BASE=base_root ", "-DWALK_LEAF=base_root ",
+            LIB_WALK, "walk/bin/@/tst/test/",
+            "walk/bin/@/tst/numerics/test/"],
+           ["test_gpu.cpp", "-DWALK_GPU", "test_inner.cpp", "_root_root"]),
+          (["-C", "tst/numerics", "-p", "test"], True,
+           ["test_bc.cpp", "-DWALK_ROOT", "-DWALK_TST", "-DWALK_NUM=root_tst_num", "-DWALK_LIB_PUB",
+            "walk/inc", LIB_WALK, "walk/bin/@/tst/numerics/test/"],
+           ["test_root.cpp", "test_core.cpp"]),
+          (["-C", "tst", "-p", "test"], True,  # alone: not numerics, below it
+           ["test_core.cpp", "-DWALK_ROOT", "-DWALK_PROP=root_tst"], ["test_bc.cpp", "test_root.cpp"]),
+          (["-p", "test_gpu"], True,
+           ["test_gpu.cpp", "test_bc.cpp", "-DWALK_GPU", "walk/bin/@/tst/test_gpu/"],
+           ["test_core.cpp", "-DWALK_ROOT", "-DWALK_TST", "test_inner.cpp"]),
+          (["-C", "tst", "-p", "unwalked"], True,  # not walked by it: built alone all the same
+           ["test_core.cpp", "-DWALK_PROP=root_tst"], ["-DWALK_ROOT", "test_root.cpp"]),
+          (["-C", "tst", "-p", "nosuch"], False, ["walked: profile not found: nosuch"], []),
+          (["-p", "deep"], True, ["test_bc.cpp", "walk/bin/@/tst/numerics/deep/"],
+           ["test_core.cpp", "test_leaf.cpp"]),
+          (["-p", "missing"], False, ["walk: directory does not exist"], []),
+          (["-C", "depcycle", "-p", "x"], False, ["walked: cycle at"], [])]],
+    # tree: the walked projects, the walk's top by its name, those below by their own part
+    dict(name="walk: tree", cwd=os.path.join(TEST, "walk"), args=["tree", "-p", "test"], ok=True,
+         has=["walked [test]:", " ~ walk.tst\n", " +  .marker\n", " ++  .leaf\n", " +  .numerics\n"],
+         lacks=["inner"]),
 ]
 
 
@@ -490,7 +528,9 @@ def run(mkn, case):
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:
         errors.append(f"exit {result.returncode}, expected {'0' if case['ok'] else 'failure'}")
-    errors += [f"missing '{s}'" for s in case["has"] if s not in out]
+    # a tuple: any one of its forms (a linker's: -lwalk or walk.lib)
+    errors += [f"missing {s!r}" for s in case["has"]
+               if not any(f in out for f in (s if isinstance(s, tuple) else (s,)))]
     errors += [f"unexpected '{s}'" for s in case["lacks"] if s in out]
     errors += [f"'{s}' {out.count(s)} times" for s in case.get("once", ()) if out.count(s) != 1]
     errors += [f"left: {g}" for g in left]

@@ -386,6 +386,17 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
 #if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
   if (AppVars::INSTANCE().nodes()) cmdline::ping_nodes(args, *apps[0]);
 #endif
+  // walk: the projects below the roots' walk: directories, built after them with the same
+  //  commands. A walked root (-C <dir>) is built alone
+  std::vector<Application*> tops;
+  for (auto* app : apps)
+    if (!app->wp) tops.push_back(app);
+  for (auto* child : Application::WALKED(tops)) {
+    child->ig = 0;
+    child->buildDepVec(AppVars::INSTANCE().dependencyString());
+    child->addCLIArgs(args);  // its own dependencies too; what it inherited has them
+    apps.emplace_back(child);
+  }
   return apps;
 }
 
@@ -491,7 +502,8 @@ auto maiken::cmdline::selected_profiles(mkn::kul::cli::Args const& args, Project
         if (f && !wildcard) break;
       }
 
-      if (!f) KEXIT(1, "profile does not exist: ", profile);
+      if (!f && project.parentDir().empty()) KEXIT(1, "profile does not exist: ", profile);
+      // walked: a profile it lacks is its parent's (Application)
       if (!wildcard) profiles.emplace_back(profile);
     }
   }

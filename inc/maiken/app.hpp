@@ -171,9 +171,16 @@ class MKN_KUL_PUBLISH Application : public Constants {
   void applyConditionals() KTHROW(mkn::kul::Exception);
   void resolveTests();
   void setSuper();
+  // walk: a walked project's parent (a mkn file above it), see src/maiken/walk.cpp
+  void setWalkParent();
+  void inheritWalkParent();
+  std::vector<std::string> walkDirs() const;  // the profile chain's walk: directories, real paths
+  Application const& walkTop() const;         // the first named project up the walked parents
+  static std::vector<Application*> WALKED(std::vector<Application*> const& roots);
+  static std::string OWN_PROFILE(Project const& proj, std::string const& profile);
   void showConfig(bool force = 0);
   void showTree() const;
-  void showTreeRecursive(uint8_t i) const;
+  void showWalk() const;  // tree: the walked projects, or a walked one's parents
   void cyclicCheck(std::vector<std::pair<std::string, std::string>> const& apps) const
       KTHROW(mkn::kul::Exception);
   void showProfiles();
@@ -384,13 +391,16 @@ class MKN_KUL_PUBLISH Application : public Constants {
   CompilationInfo m_cInfo;
   ApplicationContext ctx_{*this};
 
-  bool ig = 1, isMod = 0, ro = 0, su = 0;  // su: setup() ran
-  bool ms = 0;                             // ms: mode stated, by a profile's mode: or -K/-S
+  bool ig = 1, isMod = 0, ro = 0, su = 0, ready = 0;  // su: setup() ran, ready: and finished
+  bool ms = 0;  // ms: mode stated, by a profile's mode: or -K/-S
+  bool rp = 0;  // rp: its properties resolved (resolveProperties)
   Application const* par = nullptr;
   Application* sup = nullptr;
+  Application* wp = nullptr;  // a walked project's parent
   compiler::Mode m{compiler::Mode::SHAR};
   std::string arg, bin, lang, lnk, out, scr, scv;
   std::optional<Source> main_;
+  std::string const wpp;  // asked for: a walked project's parent's profile (p, if its own)
   std::string const p;
   mkn::kul::Dir bd, inst;
   std::unordered_map<This const*, YAML::Node> modIArgs, modCArgs, modLArgs, modTArgs, modPArgs;
