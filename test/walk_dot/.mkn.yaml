@@ -1,0 +1,7 @@
+# a .mkn.yaml root walking a .mkn.yml project, see test/run.py
+name: walk_dot
+
+profile:
+- name: test
+  arg: -DWALK_DOT
+  walk: tst

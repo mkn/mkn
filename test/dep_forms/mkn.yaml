@@ -35,3 +35,7 @@ profile:
 
 - name: with  # -w b&b
   main: main.cpp
+
+- name: profile_first # [profile] before &path: an error, the profile comes last
+  main: main.cpp
+  dep: b[x]&b

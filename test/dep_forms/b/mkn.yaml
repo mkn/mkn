@@ -6,3 +6,7 @@ mode: static
 dep:
 - name: a
   local: ../a
+
+profile:
+- name: named # b again as another profile, see test/dep_profiles
+  arg: -DB_NAMED

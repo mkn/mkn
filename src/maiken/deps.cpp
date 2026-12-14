@@ -100,6 +100,7 @@ void maiken::deps::parse_dependency_string(std::string s, mkn::kul::hash::set::S
         dep.str(std::string());
       }
     } else {
+      if (rB) KEXIT(1, "dependency: [profile] comes last, after #version and &path\n" + s);
       if (!lB)
         dep << c;
       else
@@ -232,7 +233,7 @@ auto maiken::deps::with_specs(Application const& app, std::string const& with_st
       if (with_str[0] == '[' && with_str[with_str.size() - 1] == ']')
         withs.insert(app.project().schema().name + with_str);
       else
-        KEXIT(1, MKN_ERR_INVALID_WIT_CLI);
+        KEXIT(1, MKN_ERR_INVALID_WIT_CLI, "\n", e.what());  // and why
     }
     for (auto const& with : withs) specs.push_back(detail::with_spec(app, with, dep));
   }

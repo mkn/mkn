@@ -39,6 +39,10 @@ profile:
   mode: none
   test: dir\test_none.cpp
 
-- name: literal_parens # a pattern matching nothing, but a file's own name: that file
+- name: literal_parens # a file's own name first: that file, not testlit.cpp the pattern matches
   mode: none
   test: test(lit).cpp
+
+- name: literal_dir # an existing directory by its name, (v1), then the file's pattern
+  mode: none
+  test: outer/(v1)/test_(one).cpp

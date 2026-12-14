@@ -51,8 +51,11 @@ std::vector<std::string> maiken::Regexer::RESOLVE(std::string str) KTHROW(mkn::k
   if (bits.size() > 1) d = mkn::kul::Dir(bits[0]);
 
   std::size_t i = bits.size() > 1 ? 1 : 0;  // a file alone: in the current directory
+  // an existing directory by its name first, (v1)/, else the first part with a pattern
   for (; i < bits.size() - 1; i++) {
-    if (bits[i].find("(") != std::string::npos && bits[i].find(")") != std::string::npos) break;
+    bool const pattern =
+        bits[i].find("(") != std::string::npos && bits[i].find(")") != std::string::npos;
+    if (pattern && !mkn::kul::Dir(d.join(bits[i])).is()) break;
     d = d.join(bits[i]);
   }
 

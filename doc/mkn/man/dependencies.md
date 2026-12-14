@@ -47,6 +47,8 @@ such that the following commands are valid
 -w [profile]
 ```
 
+`[profile]` comes last: anything after it (`dep[profile]&directory`) is an error.
+
 Similarly dependencies can be removed with the `-T` option, this is for instance if you have a library installed
 in your system and do not wish to use the mkn configured version.
 

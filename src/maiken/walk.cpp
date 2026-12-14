@@ -60,7 +60,7 @@ namespace {
 std::string profile_name(std::string const& p) { return p.empty() ? "@" : p; }
 
 bool has_mkn_file(std::filesystem::path const& d) {
-  return std::filesystem::exists(d / "mkn.yaml") || std::filesystem::exists(d / "mkn.yml");
+  return Projects::FILE_IN(mkn::kul::Dir{d.string()}).has_value();
 }
 
 template <typename T>
@@ -106,8 +106,27 @@ void maiken::Application::setWalkParent() {
           "walked: cycle at " + proj.file() + "[" + profile_name(wpp) + "]\n" + project().file());
 }
 
+// a walked project's file is in its parents' checkout: they update (the top first) and reload
+//  before it reads its own file or theirs, -C <dir> as from the root. Each checkout once
+void maiken::Application::updateWalkParents(bool const& f) {
+  if (project().parentDir().empty()) return;
+  auto& parent = *Applications::INSTANCE().getOrCreate(
+      *Projects::INSTANCE().getOrCreate(mkn::kul::Dir{project().parentDir()}), "",
+      /*setup=*/false);
+  parent.updateWalkParents(f);
+  {
+    mkn::kul::os::PushDir pushd(parent.project().dir().real());
+    parent.scmUpdate(f);
+  }
+  Projects::INSTANCE().reload(parent.project());
+}
+
 void maiken::Application::inheritWalkParent() {
   if (!wp) return;
+  {  // the parent's lib: found includes and paths first, in its directory (relative find: lines)
+    mkn::kul::os::PushDir pushd(wp->project().dir().real());
+    wp->findables();
+  }
   auto const& pa = *wp;
   arg += pa.arg;
   lnk += pa.lnk;
@@ -116,8 +135,8 @@ void maiken::Application::inheritWalkParent() {
   add_missing(pubArgs, pa.pubArgs);
   for (auto const& c : pa.cPubArgs) add_missing(cPubArgs[c.first], c.second);
   for (auto const& path : pa.paths) paths.push_back(path);  // once each (unique)
-  for (auto const& lib : pa.libs)
-    if (!libs.contains(lib)) libs.push_back(lib);       // repeats are kept: the parent's once
+  // the parent's sequence as it is: repeats give static archives their link order (A B A)
+  for (auto const& lib : pa.libs) libs.push_back(lib);
   for (auto const& inc : pa.incs) incs.push_back(inc);  // once each, public if either is
   std::unordered_set<std::string> own_evs;  // the parent's entries in order, as it applies them
   for (auto const& e : evs) own_evs.insert(e.name());
