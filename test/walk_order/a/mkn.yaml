@@ -1,0 +1,11 @@
+# walks ../b/w and depends on ../b/w/d with its profile: w's finds wait for its libraries (its
+#  dependency walkord's, known only once the walk sets w up), see test/run.py
+name: walk_order
+
+profile:
+- name: test
+  walk: ../b/w
+  dep:
+  - name: d
+    local: ../b/w/d
+    profile: test
