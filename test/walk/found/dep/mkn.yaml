@@ -1,0 +1,4 @@
+# walked below found, and a dependency of test/walk_dep: found's lib: finds reach it either
+#  way, see test/run.py
+src: dep.cpp
+mode: static

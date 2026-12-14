@@ -400,6 +400,11 @@ CASES = [
     *[dict(name=f"walk: dot files {' '.join(args)}", cwd=os.path.join(TEST, "walk_dot"),
            args=["build", "-R", "-p", "test", *args], ok=True, has=["test_dot.cpp", "-DWALK_DOT"],
            lacks=[]) for args in ([], ["-C", "tst"])],
+    # a dependency inside a walk parent's tree (walk/found/dep): the parent's relative find:
+    #  resolved in the parent's directory, inherited
+    dict(name="walk: find: a dependency's walk parent", cwd=os.path.join(TEST, "walk_dep"),
+         args=["build", "-dR", "-p", "test"], ok=True, has=["dep.cpp", "walk/found/finc"],
+         lacks=[], settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n"),
     # mkn.yaml beside .mkn.yaml: the root's directory has more than one mkn file, an error
     *[dict(name=f"two mkn files: {' '.join(args)}", cwd=cwd,
            args=["build", "-R", "-p", "test", *args], ok=False,

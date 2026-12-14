@@ -202,6 +202,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
 
   void addCLIArgs(mkn::kul::cli::Args const& args);
   void findables();
+  void inheritFinds();
 
   // src: as a map: paths (directories), files, skip (paths or regexes the sources leave out)
   void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);
@@ -399,6 +400,7 @@ class MKN_KUL_PUBLISH Application : public Constants {
   Application* sup = nullptr;
   Application* wp = nullptr;  // a walked project's parent
   bool fnd = 0;               // findables() done, once
+  bool fin = 0;               // inheritFinds() done, once
   // what findables() found here or inherited, in order: what a walked child inherits
   std::vector<std::string> found_incs, found_paths;
   compiler::Mode m{compiler::Mode::SHAR};
@@ -446,6 +448,11 @@ class Applications : public Constants {
     std::vector<Application const*> ret;
     for (auto const& profile : m_apps.at(project.file())) ret.emplace_back(profile.second);
     return ret;
+  }
+
+  // every application, in the order made
+  void for_each(auto&& fn) {
+    for (auto const& app : m_appPs) fn(*app);
   }
 
   // Destroys all applications, unloading their modules. Called before main returns so module

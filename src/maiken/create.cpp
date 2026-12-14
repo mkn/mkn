@@ -398,6 +398,8 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     child->findables();       // its own lib: too, as when built alone (-C); its parents' first
     apps.emplace_back(child);
   }
+  // dependencies and modules with a walk parent: its finds too (roots and walked ones have them)
+  Applications::INSTANCE().for_each([](Application& app) { app.inheritFinds(); });
   return apps;
 }
 

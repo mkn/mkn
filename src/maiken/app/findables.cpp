@@ -40,6 +40,23 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unordered_map>
 #include <vector>
 
+// its walk parent's finds (that parent's first, its own parents' first), once: a dependency or a
+//  module with a walk parent gets them so, as a root or a walked project does through findables()
+void maiken::Application::inheritFinds() {
+  if (fin) return;
+  fin = 1;
+  if (!wp) return;
+  wp->findables();
+  for (auto const& inc : wp->found_incs) {
+    addInclude(inc);
+    found_incs.push_back(inc);
+  }
+  for (auto const& path : wp->found_paths) {
+    addLibpath(path);
+    found_paths.push_back(path);
+  }
+}
+
 // after buildDepVec (its libraries complete): the walk parents' first, named ones too (-C), their
 //  finds inherited; then its own, in its directory (relative find: lines)
 void maiken::Application::findables() {
@@ -53,11 +70,7 @@ void maiken::Application::findables() {
     addLibpath(dir);
     found_paths.push_back(dir);
   };
-  if (wp) {
-    wp->findables();
-    for (auto const& inc : wp->found_incs) found_inc(inc);
-    for (auto const& path : wp->found_paths) found_path(path);
-  }
+  inheritFinds();
   mkn::kul::os::PushDir pushd(project().dir().real());
 
   auto try_find_file = [&](auto const& k, [[maybe_unused]] auto const& l,
