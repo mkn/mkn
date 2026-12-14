@@ -201,8 +201,10 @@ class MKN_KUL_PUBLISH Application : public Constants {
   mkn::kul::hash::set::String inactiveMains() const;
 
   void addCLIArgs(mkn::kul::cli::Args const& args);
-  void findables();
-  void inheritFinds();
+  // provisional: resolved and added but not marked done, as a walk parent's libraries may not be
+  //  complete yet (before the walk sets it up); the last call, not provisional, marks it
+  void findables(bool provisional = false);
+  void inheritFinds(bool provisional = false);
 
   // src: as a map: paths (directories), files, skip (paths or regexes the sources leave out)
   void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);

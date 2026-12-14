@@ -337,13 +337,14 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
 
   // dependencies and modules with a walk parent: its finds too (roots and walked ones have them
   //  through findables()); then each one's dependencies' public includes and paths copied again,
-  //  as setup copied them before these were found. Before the introspection commands, and again
-  //  for what the walk sets up
-  auto const settle_finds = [] {
-    Applications::INSTANCE().for_each([](Application& app) { app.inheritFinds(); });
+  //  as setup copied them before these were found. Before the introspection commands,
+  //  provisional (a walk parent's libraries complete only once the walk sets it up), and again,
+  //  for good, after the walk
+  auto const settle_finds = [](bool const provisional) {
+    Applications::INSTANCE().for_each([&](Application& app) { app.inheritFinds(provisional); });
     Applications::INSTANCE().for_each([](Application& app) { app.populateMapsFromDependencies(); });
   };
-  settle_finds();
+  settle_finds(/*provisional=*/true);
 
   if (apps.size() == 1) {
     if (args.has(STR_PROFILES)) {
@@ -408,7 +409,7 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
     child->findables();       // its own lib: too, as when built alone (-C); its parents' first
     apps.emplace_back(child);
   }
-  settle_finds();  // those the walk set up
+  settle_finds(/*provisional=*/false);  // with what the walk set up
   return apps;
 }
 

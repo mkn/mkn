@@ -35,42 +35,49 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/map.hpp"
 #include "mkn/kul/os.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-// its walk parent's finds (that parent's first, its own parents' first), once: a dependency or a
+namespace {
+void add_found(std::vector<std::string>& to, std::string const& dir) {
+  if (std::find(to.begin(), to.end(), dir) == to.end()) to.push_back(dir);
+}
+}  // namespace
+
+// its walk parent's finds (that parent's first, its own parents' first): a dependency or a
 //  module with a walk parent gets them so, as a root or a walked project does through findables()
-void maiken::Application::inheritFinds() {
+void maiken::Application::inheritFinds(bool const provisional) {
   if (fin) return;
-  fin = 1;
+  if (!provisional) fin = 1;
   if (!wp) return;
-  wp->findables();
+  wp->findables(provisional);
   for (auto const& inc : wp->found_incs) {
     addInclude(inc);
-    found_incs.push_back(inc);
+    add_found(found_incs, inc);
   }
   for (auto const& path : wp->found_paths) {
     addLibpath(path);
-    found_paths.push_back(path);
+    add_found(found_paths, path);
   }
 }
 
 // after buildDepVec (its libraries complete): the walk parents' first, named ones too (-C), their
 //  finds inherited; then its own, in its directory (relative find: lines)
-void maiken::Application::findables() {
+void maiken::Application::findables(bool const provisional) {
   if (fnd) return;
-  fnd = 1;
+  if (!provisional) fnd = 1;
+  inheritFinds(provisional);
   auto const found_inc = [&](std::string const& dir) {
     addInclude(dir);
-    found_incs.push_back(dir);
+    add_found(found_incs, dir);
   };
   auto const found_path = [&](std::string const& dir) {
     addLibpath(dir);
-    found_paths.push_back(dir);
+    add_found(found_paths, dir);
   };
-  inheritFinds();
   mkn::kul::os::PushDir pushd(project().dir().real());
 
   auto try_find_file = [&](auto const& k, [[maybe_unused]] auto const& l,
