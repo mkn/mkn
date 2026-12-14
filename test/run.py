@@ -477,8 +477,9 @@ if OS == "win":  # unquoted backslashes, and one closing a quoted path
              ["42"]),
         real("dep_forms win_with", "dep_forms",
              ["clean", "build", "run", "-dp", "with", "-w", "b&.\\b"], ["42"]),
-        real("dep_forms win_sub", "dep_forms", ["clean", "build", "run", "-dp", "win_sub"],
-             ["42"]),
+        # nothing fetched: a lost backslash would fetch b to .b (dep: b&b builds it either way)
+        dict(real("dep_forms win_sub", "dep_forms", ["clean", "build", "run", "-dp", "win_sub"],
+                  ["42"]), gone=[".b"]),
         dict(name="test: win", cwd=os.path.join(TEST, "test_regex"),
              args=["build", "-R", "-p", "win"], ok=True, has=["test_three.cpp"], lacks=[]),
         dict(name="test: win_missing", cwd=os.path.join(TEST, "test_regex"),
