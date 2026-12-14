@@ -123,11 +123,7 @@ void maiken::Application::updateWalkParents(bool const& f) {
 
 void maiken::Application::inheritWalkParent() {
   if (!wp) return;
-  {  // the parent's lib: found includes and paths first, in its directory (relative find: lines)
-    mkn::kul::os::PushDir pushd(wp->project().dir().real());
-    wp->findables();
-  }
-  auto const& pa = *wp;
+  auto const& pa = *wp;  // its lib: finds come with findables(), once its libraries are known
   arg += pa.arg;
   lnk += pa.lnk;
   for (auto const& c : pa.cArg) cArg[c.first] = cArg[c.first] + c.second;

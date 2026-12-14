@@ -400,6 +400,12 @@ CASES = [
     *[dict(name=f"walk: dot files {' '.join(args)}", cwd=os.path.join(TEST, "walk_dot"),
            args=["build", "-R", "-p", "test", *args], ok=True, has=["test_dot.cpp", "-DWALK_DOT"],
            lacks=[]) for args in ([], ["-C", "tst"])],
+    # mkn.yaml beside .mkn.yaml: mkn.yaml is the directory's, the root's as any project's
+    *[dict(name=f"file precedence: {' '.join(args)}", cwd=cwd,
+           args=["build", "-R", "-p", "test", *args], ok=True,
+           has=["-DFILE_PRECEDENCE_VISIBLE"], lacks=["-DFILE_PRECEDENCE_DOT"])
+      for cwd, args in ((os.path.join(TEST, "file_precedence"), []),
+                        (TEST, ["-C", "file_precedence"]))],
     # tree: the walked projects, the walk's top by its name, those below by their own part
     dict(name="walk: tree", cwd=os.path.join(TEST, "walk"), args=["tree", "-p", "test"], ok=True,
          has=["walked [test]:", " ~ walk.tst\n", " +  .marker\n", " ++  .leaf\n", " +  .numerics\n"],

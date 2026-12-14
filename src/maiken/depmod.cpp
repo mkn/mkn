@@ -79,10 +79,17 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
   auto lam = [&](auto const& depOrMod) {
     mkn::kul::Dir const& projectDir = deps::directory(*this, depOrMod, module);
     bool f = false;
-    auto const added = [&](std::string const& profile) {  // once per checkout and profile asked
-      return std::any_of(vec.begin(), vec.end(), [&](Application const* ap) {
+    // once per checkout and profile asked: the entry already in vec, if any
+    auto const added = [&](std::string const& profile) -> Application* {
+      auto const it = std::find_if(vec.begin(), vec.end(), [&](Application const* ap) {
         return projectDir.real() == ap->project().dir().real() && profile == ap->p;
       });
+      return it == vec.end() ? nullptr : *it;
+    };
+    // a module asked again: its phases' arguments still added (the first of each phase kept)
+    auto const again = [&](Application* const app) {
+      if (app && module) setApp(*app, depOrMod);
+      return app != nullptr;
     };
 
     maiken::Project const& c(*maiken::Projects::INSTANCE().getOrCreate(projectDir));
@@ -119,7 +126,7 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
 
         if (!f && !p.empty())
           KEXIT(1, "profile does not exist\n" + p + "\n" + project().dir().path());
-        if (added(p)) continue;
+        if (again(added(p))) continue;
 
         if (!module && (depOrMod.name && withoutThis(*depOrMod.name, p))) continue;
         auto* app = Applications::INSTANCE().getOrCreate(c, p, 0);
@@ -130,7 +137,7 @@ void maiken::Application::popDepOrMod(std::vector<schema::Mod> const& specs,
         apps.push_back(std::make_pair(app->project().dir().path(), app->p));
       }
     } else {
-      if (added("")) return;
+      if (again(added(""))) return;
       if (!module && (depOrMod.name && withoutThis(*depOrMod.name, ""))) return;
       auto* app = Applications::INSTANCE().getOrCreate(c, "", 0);
       if (!with && !module) app->par = this;

@@ -398,7 +398,9 @@ class MKN_KUL_PUBLISH Application : public Constants {
   Application const* par = nullptr;
   Application* sup = nullptr;
   Application* wp = nullptr;  // a walked project's parent
-  bool fnd = 0;               // findables() done: a walked parent's before its children copy
+  bool fnd = 0;               // findables() done, once
+  // what findables() found here or inherited, in order: what a walked child inherits
+  std::vector<std::string> found_incs, found_paths;
   compiler::Mode m{compiler::Mode::SHAR};
   std::string arg, bin, lang, lnk, out, scr, scv;
   std::optional<Source> main_;

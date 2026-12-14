@@ -1,0 +1,7 @@
+# not read: mkn.yaml is beside it
+name: file_precedence_dot
+
+profile:
+- name: test
+  arg: -DFILE_PRECEDENCE_DOT
+  test: test_precedence.cpp
