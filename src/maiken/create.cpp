@@ -61,6 +61,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -177,22 +178,39 @@ std::vector<maiken::Application*> maiken::Application::CREATE(int16_t argc, char
   return CREATE(args);
 }
 
-// -C <file>, else the directory's (-C <dir>, or here) mkn file as any project's
-// (Projects::FILE_IN):
-//  mkn.yaml or mkn.yml, else a dot file; mkn.yaml beside mkn.yml is ambiguous
 std::optional<mkn::kul::File> find_mkn_file(mkn::kul::cli::Args const& args,
                                             std::string const& str_dir) {
   if (args.has(str_dir)) {
     mkn::kul::File f(args.get(str_dir));
     if (f) return f;
   }
-  mkn::kul::Dir const d(args.has(str_dir) ? args.get(str_dir) : mkn::kul::env::CWD());
-  if (!d) KEXIT(1, "Invalid -C argument, no such item: " + args.get(str_dir));
-  if (mkn::kul::File("mkn.yaml", d) && mkn::kul::File("mkn.yml", d))
-    KEXIT(1,
-          "Too many configuration files found, expects only one of: (mkn.yaml, mkn.yml). or "
-          "use '-C $FILE'");
-  return maiken::Projects::FILE_IN(mkn::kul::Dir{d.real()});  // absolute: the cwd moves to it
+
+  std::vector<std::string> const file_names{"mkn.yml", "mkn.yaml", ".mkn.yml", ".mkn.yaml"};
+  std::unordered_map<std::string, mkn::kul::File> files;
+
+  if (args.has(str_dir)) {
+    mkn::kul::Dir d(args.get(str_dir));
+    if (!d) KEXIT(1, "Invalid -C argument, no such item: " + args.get(str_dir));
+    for (auto& file_name : file_names) {
+      mkn::kul::File f(file_name, d.real());
+      if (f) files.emplace(file_name, f);
+    }
+  } else {
+    for (auto& file_name : file_names) {
+      mkn::kul::File f(file_name);
+      if (f) files.emplace(file_name, f);
+    }
+  }
+
+  std::string file_list;
+  for (auto& file_name : file_names) file_list += file_name + ", ";
+  file_list.pop_back();
+  file_list.pop_back();
+  if (files.size() == 0) return std::nullopt;
+  if (files.size() > 1)
+    KEXIT(1, "Too many configuration files found, expects only one of: (" + file_list +
+                 "). or use '-C $FILE'");
+  return files.begin()->second;
 }
 
 std::string get_first_line_of(mkn::kul::File const& yml) {

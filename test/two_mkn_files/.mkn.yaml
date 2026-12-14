@@ -1,0 +1,6 @@
+# beside mkn.yaml: two mkn files in the root's directory, an error, see test/run.py
+name: two_mkn_files_dot
+
+profile:
+- name: test
+  test: test_two.cpp

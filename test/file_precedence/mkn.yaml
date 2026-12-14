@@ -1,7 +1,0 @@
-# mkn.yaml beside .mkn.yaml: mkn.yaml is the directory's, see test/run.py
-name: file_precedence
-
-profile:
-- name: test
-  arg: -DFILE_PRECEDENCE_VISIBLE
-  test: test_precedence.cpp

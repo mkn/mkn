@@ -301,8 +301,9 @@ directory, the nearest named project's, as the root's own tests do, `-C` or not;
 directory with a named project works in that directory. With `-u`/`-U` the parents' checkouts
 update before a walked project reads its own file.
 
-A directory's mkn file is `mkn.yaml` or `mkn.yml`, else `.mkn.yaml` or `.mkn.yml`, for the root,
-walked projects, their parents and dependencies alike.
+A directory's mkn file is `mkn.yaml` or `mkn.yml`, else `.mkn.yaml` or `.mkn.yml`, for walked
+projects, their parents and dependencies. The root's directory (here, or `-C <dir>`) must have only
+one of the four: more is an error (`-C <file>` picks one).
 
 ## SCM
 
