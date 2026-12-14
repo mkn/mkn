@@ -402,9 +402,13 @@ CASES = [
            lacks=[]) for args in ([], ["-C", "tst"])],
     # a dependency inside a walk parent's tree (walk/found/dep): the parent's relative find:
     #  resolved in the parent's directory, inherited
-    dict(name="walk: find: a dependency's walk parent", cwd=os.path.join(TEST, "walk_dep"),
-         args=["build", "-dR", "-p", "test"], ok=True, has=["dep.cpp", "walk/found/finc"],
-         lacks=[], settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n"),
+    #  and its dependents, which copied its public includes before
+    *[dict(name=f"walk: find: a dependency's walk parent: {args[0]}",
+           cwd=os.path.join(TEST, "walk_dep"), args=[*args, "-p", "test"], ok=True, has=has,
+           lacks=[], slashes=True,
+           settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n")
+      for args, has in ((["build", "-dR"], ["dep.cpp", "walk/found/finc"]),
+                        (["inc"], ["walk/found/finc"]))],
     # mkn.yaml beside .mkn.yaml: the root's directory has more than one mkn file, an error
     *[dict(name=f"two mkn files: {' '.join(args)}", cwd=cwd,
            args=["build", "-R", "-p", "test", *args], ok=False,
