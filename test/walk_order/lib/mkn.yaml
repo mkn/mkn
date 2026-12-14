@@ -1,0 +1,3 @@
+name: walkord
+src: lib.cpp
+mode: static

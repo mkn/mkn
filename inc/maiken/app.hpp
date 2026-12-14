@@ -201,7 +201,10 @@ class MKN_KUL_PUBLISH Application : public Constants {
   mkn::kul::hash::set::String inactiveMains() const;
 
   void addCLIArgs(mkn::kul::cli::Args const& args);
-  void findables();
+  // provisional: resolved and added but not marked done, as a walk parent's libraries may not be
+  //  complete yet (before the walk sets it up); the last call, not provisional, marks it
+  void findables(bool provisional = false);
+  void inheritFinds(bool provisional = false);
 
   // src: as a map: paths (directories), files, skip (paths or regexes the sources leave out)
   void addSourceMap(YAML::Node const& n) KTHROW(mkn::kul::Exception);
@@ -398,7 +401,10 @@ class MKN_KUL_PUBLISH Application : public Constants {
   Application const* par = nullptr;
   Application* sup = nullptr;
   Application* wp = nullptr;  // a walked project's parent
-  bool fnd = 0;               // findables() done: a walked parent's before its children copy
+  bool fnd = 0;               // findables() done, once
+  bool fin = 0;               // inheritFinds() done, once
+  // what findables() found here or inherited, in order: what a walked child inherits
+  std::vector<std::string> found_incs, found_paths;
   compiler::Mode m{compiler::Mode::SHAR};
   std::string arg, bin, lang, lnk, out, scr, scv;
   std::optional<Source> main_;
@@ -444,6 +450,11 @@ class Applications : public Constants {
     std::vector<Application const*> ret;
     for (auto const& profile : m_apps.at(project.file())) ret.emplace_back(profile.second);
     return ret;
+  }
+
+  // every application, in the order made
+  void for_each(auto&& fn) {
+    for (auto const& app : m_appPs) fn(*app);
   }
 
   // Destroys all applications, unloading their modules. Called before main returns so module

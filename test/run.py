@@ -400,6 +400,28 @@ CASES = [
     *[dict(name=f"walk: dot files {' '.join(args)}", cwd=os.path.join(TEST, "walk_dot"),
            args=["build", "-R", "-p", "test", *args], ok=True, has=["test_dot.cpp", "-DWALK_DOT"],
            lacks=[]) for args in ([], ["-C", "tst"])],
+    # a dependency inside a walk parent's tree (walk/found/dep): the parent's relative find:
+    #  resolved in the parent's directory, inherited
+    #  and its dependents, which copied its public includes before
+    *[dict(name=f"walk: find: a dependency's walk parent: {args[0]}",
+           cwd=os.path.join(TEST, "walk_dep"), args=[*args, "-p", "test"], ok=True, has=has,
+           lacks=[], slashes=True,
+           settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n")
+      for args, has in ((["build", "-dR"], ["dep.cpp", "walk/found/finc"]),
+                        (["inc"], ["walk/found/finc"]))],
+    # a walk parent's finds wait for its libraries: a depends on b/w/d with the profile it walks
+    #  b/w with, so the early pass reaches w[test] before the walk adds its dependency walkord's
+    #  library; w's own compile still has walkord's include (finc)
+    dict(name="walk: find: a walk parent's libraries first",
+         cwd=os.path.join(TEST, "walk_order", "a"),
+         args=["build", "-dR", "-p", "test"], ok=True, has=["w.cpp", "-Ifinc"], lacks=[],
+         settings="super: settings\nfind:\n  walkord:\n    inc: finc\n"),
+    # mkn.yaml beside .mkn.yaml: the root's directory has more than one mkn file, an error
+    *[dict(name=f"two mkn files: {' '.join(args)}", cwd=cwd,
+           args=["build", "-R", "-p", "test", *args], ok=False,
+           has=["Too many configuration files"], lacks=[])
+      for cwd, args in ((os.path.join(TEST, "two_mkn_files"), []),
+                        (TEST, ["-C", "two_mkn_files"]))],
     # tree: the walked projects, the walk's top by its name, those below by their own part
     dict(name="walk: tree", cwd=os.path.join(TEST, "walk"), args=["tree", "-p", "test"], ok=True,
          has=["walked [test]:", " ~ walk.tst\n", " +  .marker\n", " ++  .leaf\n", " +  .numerics\n"],

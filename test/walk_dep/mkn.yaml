@@ -1,0 +1,10 @@
+# depends on a walked project (walk/found/dep): its walk parent's finds reach it, see
+#  test/run.py
+name: walk_dep
+
+profile:
+- name: test
+  test: test_walk_dep.cpp
+  dep:
+  - name: dep
+    local: ../walk/found/dep

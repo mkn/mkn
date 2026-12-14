@@ -1,0 +1,5 @@
+# below w, a's dependency with its profile: w[test], the walked one, its walk parent
+profile:
+- name: test
+  src: d.cpp
+  mode: static
