@@ -494,6 +494,14 @@ if OS == "win":  # unquoted backslashes, and one closing a quoted path
         source("win_dir", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "dir/asm.S", "dir/two.c"]),
         source("win_skip", "c.yaml", ok=True, has=["dir/two.c", "headers/two.c"],
                lacks=["asm.S"]),
+        # a backslash in a dependency's local path: dep: lines, -w, sub:
+        real("dep_forms win_lines", "dep_forms", ["clean", "build", "run", "-dp", "win_lines"],
+             ["42"]),
+        real("dep_forms win_with", "dep_forms",
+             ["clean", "build", "run", "-dp", "with", "-w", "b&.\\b"], ["42"]),
+        # nothing fetched: a lost backslash would fetch b to .b (dep: b&b builds it either way)
+        dict(real("dep_forms win_sub", "dep_forms", ["clean", "build", "run", "-dp", "win_sub"],
+                  ["42"]), gone=[".b"]),
         dict(name="test: win", cwd=os.path.join(TEST, "test_regex"),
              args=["build", "-R", "-p", "win"], ok=True, has=["test_three.cpp"], lacks=[]),
         dict(name="test: win_missing", cwd=os.path.join(TEST, "test_regex"),

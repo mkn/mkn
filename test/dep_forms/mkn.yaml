@@ -39,3 +39,13 @@ profile:
 - name: profile_first # [profile] before &path: an error, the profile comes last
   main: main.cpp
   dep: b[x]&b
+
+# Windows (test/run.py): a backslash in the local path after &, kept (Windows' separator)
+- name: win_lines
+  main: main.cpp
+  dep: 'b&.\b'
+
+- name: win_sub # present at .\b: nothing fetched (a lost backslash: .b, fetched, an error)
+  main: main.cpp
+  sub: 'b&.\b'
+  dep: b&b
