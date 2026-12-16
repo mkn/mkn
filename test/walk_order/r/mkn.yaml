@@ -1,0 +1,11 @@
+# a's walk the other way: d before its walk parent w; w's finds still wait for its libraries,
+#  see test/run.py
+name: walk_order_r
+
+profile:
+- name: test
+  walk: ../b/w/d ../b/w
+  dep:
+  - name: d
+    local: ../b/w/d
+    profile: test
