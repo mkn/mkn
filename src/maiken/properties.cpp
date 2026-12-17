@@ -47,7 +47,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unordered_set>
 #include <variant>
 
+// once: a value using its own name (sdk: ${sdk}/include) extends the one before it, again on
+//  each run (a parent resolved for each walked project, a super: after its setup)
 maiken::Application& maiken::Application::resolveProperties() KTHROW(maiken::Exception) {
+  if (rp) return *this;
+  rp = 1;
   auto const& node = project().root()[STR_PROPERTY];
   static std::unordered_set<std::string> warned;  // once per project file and property
   for (auto it = node.begin(); it != node.end(); ++it) {

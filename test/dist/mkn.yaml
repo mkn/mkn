@@ -1,0 +1,4 @@
+# built through a distributed build server, see res/ci/dist.sh
+name: dist
+main: main.cpp
+src: src

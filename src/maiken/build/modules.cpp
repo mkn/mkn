@@ -112,7 +112,7 @@ CompilationUnit with_args(CompilationUnit const& unit, std::vector<std::string> 
 std::vector<std::string> prebuilt_dirs(Application const& app, bool const own) {
   std::vector<std::string> dirs;
   if (own) dirs.push_back(mkn::kul::Dir(app.buildDir().join("pcm"), true).real());
-  for (auto const* dep : app.dependencies())
+  for (auto const* dep : app.dependencyWalk(Application::Walk::top_down))
     if (mkn::kul::Dir const d(dep->buildDir().join("pcm")); d)
       if (std::find(dirs.begin(), dirs.end(), d.real()) == dirs.end()) dirs.push_back(d.real());
   return dirs;
@@ -237,15 +237,16 @@ bool used(Application const& app, std::vector<std::string> const& sources) {
   if (std::any_of(sources.begin(), sources.end(), [](auto const& s) { return is_interface(s); }) ||
       has_interfaces(pcm_dir(app)))
     return true;
-  auto const& deps = app.dependencies();
-  return std::any_of(deps.begin(), deps.end(),
-                     [](auto const* d) { return has_interfaces(pcm_dir(*d)); });
+  for (auto const* dep : app.dependencyWalk(Application::Walk::top_down))
+    if (has_interfaces(pcm_dir(*dep))) return true;
+  return false;
 }
 
 std::optional<std::string> built_interface(Application const& app, Compiler const& comp,
                                            std::string const& logical) {
   std::vector<std::string> dirs{pcm_dir(app)};
-  for (auto const* dep : app.dependencies()) dirs.push_back(pcm_dir(*dep));
+  for (auto const* dep : app.dependencyWalk(Application::Walk::top_down))
+    dirs.push_back(pcm_dir(*dep));
   for (auto const& d : dirs) {
     std::error_code ec;
     auto const f = std::filesystem::path(d) / comp.moduleFile(logical);

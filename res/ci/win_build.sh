@@ -9,7 +9,7 @@ cd $CWD/../..
 ROOT=$PWD
 
 EXE=mkn
-KUL_GIT=master
+KUL_GIT=${MKN_KUL_GIT:-master}
 YAML_GIT=master
 
 YAML_INC="ext/parse/yaml/$YAML_GIT/p/include"

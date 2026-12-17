@@ -1,0 +1,5 @@
+# a library of its own (no dependent lists it as a dep), installed to a directory with a space
+name: foo
+src: src
+mode: static
+install: ../inst dir

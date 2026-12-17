@@ -182,6 +182,9 @@ def pub(project, args=(), ok=True, has=(), lacks=(), once=()):
 SOURCES = ["src/a.cpp", "src/b.cpp", "main.cpp"]  # test/incremental
 BASE_STATIC = ["BASE_PUB", "BASE_OS", "BASE_STATIC", "BASE_GXX"]
 
+# walk's archive on a link line: -lwalk (gcc, clang) or walk.lib (MSVC's link)
+LIB_WALK = ("-lwalk", "walk.lib")
+
 CASES = [
     # settings files' properties: their own, -X replacing them and those built from them, -P not
     sprop(has=["-DSP_FLAG=from_file ", "-DSP_DERIVED=from_file_derived "]),
@@ -238,7 +241,21 @@ CASES = [
     source("map_files", "c_S.yaml", ok=True, has=["named.S", "dir/two.c"]),
     source("map_skip_dir", "c.yaml", ok=True, has=["headers/two.c"], lacks=["dir/two.c", "asm.S"]),
     source("map_skip_regex", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
-    source("map_key", "c.yaml", ok=False, has=['unknown key "path"']),
+    source("map_skip_escaped", "c.yaml", ok=True, has=["dir/two.c"], lacks=["asm.S"]),
+    # "<patterns>, [recurse], [args]": the args, commas and all, for each pattern's files
+    source("args_files", "c_S.yaml", ok=True,
+           has=["-DSRC_ARGS -Wl,--as-needed -MMD", "named.S", "dir/two.c"]),
+    source("args_dir", "c_S.yaml", ok=True,
+           has=["-DSRC_ARGS -Wl,--as-needed -MMD", "dir/asm.S", "dir/two.c"]),
+    dict(  # the project file is read whole: a bad key in any profile refuses it
+        name="source map_key c.yaml",
+        cwd=os.path.join(TEST, "source", "key"),
+        args=["build", "-R", "-p", "map_key", "-x", os.path.join(TEST, "source", "c.yaml")],
+        ok=False,
+        has=["profile[0].src: unexpected key path"],
+        lacks=(),
+        slashes=True,
+    ),
     source("map_paths_file", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
     source("map_files_dir", "c.yaml", ok=False, has=["files: a directory", ": dir"]),
     source("map_paths_mixed", "c.yaml", ok=False, has=["paths: not a directory: named.S"]),
@@ -299,30 +316,250 @@ CASES = [
          ok=False, has=["'mkn.user.home' in", "cannot be set"], lacks=[]),
     dict(name="property -G unknown", cwd=os.path.join(TEST, "property"), args=["-G", "mkn.nope"],
          ok=True, has=[], lacks=[], stdout=""),
+    # test: patterns, searched recursively from their directory: the file alone (the project's own
+    #  directory), from ./, or under a directory; a file's whole name matched, never a directory's
+    *[dict(name=f"test: pattern {p}", cwd=os.path.join(TEST, "test_regex"),
+           args=["build", "-R", "-p", p], ok=True, has=has, lacks=lacks)
+      for p, has, lacks in [
+          ("here", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], ["unrelated.cpp"]),
+          ("dot", ["test_one.cpp", "test_two.cpp", "test_three.cpp"], ["unrelated.cpp"]),
+          ("dir", ["test_three.cpp"], ["test_one.cpp", "test_two.cpp"]),
+          ("pick", ["test_one.cpp", "test_two.cpp"],
+           ["test_helper_one.cpp", "unrelated.cpp", "archived_test_one.cpp"])]],
+    *[dict(name=f"test: {p}", cwd=os.path.join(TEST, "test_regex"), args=["build", "-R", "-p", p],
+           ok=False, has=["test does not exist", f"test_none.{ext}"], lacks=[])
+      for p, ext in [("missing", "cpp"), ("missing_unbuilt", "cp")]],
+    dict(name="test: unmatched", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "unmatched"], ok=True, has=[], lacks=["test does not exist"]),
+    # a file's own name first, then a pattern: test(lit).cpp, not testlit.cpp that it matches
+    dict(name="test: literal_parens", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "literal_parens"], ok=True, has=["test(lit).cpp"],
+         lacks=["testlit.cpp"]),
+    # an existing directory by its name, (v1), then the file's pattern
+    dict(name="test: literal_dir", cwd=os.path.join(TEST, "test_regex"),
+         args=["build", "-R", "-p", "literal_dir"], ok=True, has=["outer/(v1)/test_one.cpp"],
+         lacks=[], slashes=True),
     # "@" is the top level (-p @, dep[@], prebuilt keys' profile=@), never a profile's name
     dict(name="profile named @", cwd=os.path.join(TEST, "profile_at"), args=["build", "-R"], ok=False,
          has=['Profile may not be named "@"'], lacks=[]),
+    # the same checkout as its default, a profile, its default again: each once
+    dict(name="dep: profiles", cwd=os.path.join(TEST, "dep_profiles"), args=["tree"], ok=True,
+         has=["b[named]"], lacks=[], once=["b[@]"]),
+    # [profile] comes last: an error, not the rest dropped
+    dict(name="dep: profile first", cwd=os.path.join(TEST, "dep_forms"),
+         args=["build", "-R", "-p", "profile_first"], ok=False, has=["[profile] comes last"],
+         lacks=[]),
+    # walk: a profile's directories walked for mkn files without name:, each a project whose
+    #  parent is the nearest mkn file above it: its parent's settings (the library's headers,
+    #  public args and archive) as of the profile it is built against, its own tests, built after
+    #  the parent's into the root's bin/@/<path>/<profile>/, from the root or -C. Not into a named
+    #  project
+    *[dict(name=f"walk: {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", *args], ok=ok, has=has, lacks=lacks, slashes=True)
+      for args, ok, has, lacks in [
+          (["-p", "test"], True,
+           ["test_root.cpp", "test_core.cpp", "test_bc.cpp", "test_leaf.cpp", "-DWALK_ROOT", "-DWALK_TST",
+            "-DWALK_LIB_PUB", "-DWALK_PROP=root_tst", "-DWALK_NUM=root_tst_num", "walk/inc",
+            "-DWALK_BASE=base_root ", "-DWALK_LEAF=base_root ",
+            LIB_WALK, "walk/bin/@/tst/test/",
+            "walk/bin/@/tst/numerics/test/"],
+           ["test_gpu.cpp", "-DWALK_GPU", "test_inner.cpp", "_root_root"]),
+          (["-C", "tst/numerics", "-p", "test"], True,
+           ["test_bc.cpp", "-DWALK_ROOT", "-DWALK_TST", "-DWALK_NUM=root_tst_num", "-DWALK_LIB_PUB",
+            "walk/inc", LIB_WALK, "walk/bin/@/tst/numerics/test/"],
+           ["test_root.cpp", "test_core.cpp"]),
+          (["-C", "tst", "-p", "test"], True,  # alone: not numerics, below it
+           ["test_core.cpp", "-DWALK_ROOT", "-DWALK_PROP=root_tst"], ["test_bc.cpp", "test_root.cpp"]),
+          (["-p", "test_gpu"], True,
+           ["test_gpu.cpp", "test_bc.cpp", "-DWALK_GPU", "walk/bin/@/tst/test_gpu/"],
+           ["test_core.cpp", "-DWALK_ROOT", "-DWALK_TST", "test_inner.cpp"]),
+          (["-C", "tst", "-p", "unwalked"], True,  # not walked by it: built alone all the same
+           ["test_core.cpp", "-DWALK_PROP=root_tst"], ["-DWALK_ROOT", "test_root.cpp"]),
+          (["-C", "tst", "-p", "nosuch"], False, ["walked: profile not found: nosuch"], []),
+          (["-p", "deep"], True, ["test_bc.cpp", "walk/bin/@/tst/numerics/deep/"],
+           ["test_core.cpp", "test_leaf.cpp"]),
+          (["-p", "missing"], False, ["walk: directory does not exist"], []),
+          (["-C", "depcycle", "-p", "x"], False, ["walked: cycle at"], []),
+          # the parent's libraries in their order, repeats too (static archives: A B A)
+          (["-p", "repeats"], True,
+           [("-lrep_a -lrep_b -lrep_a", "rep_a.lib rep_b.lib rep_a.lib"), "test_bc.cpp"], [])]],
+    # a walked project's own lib: found through the settings' find:, from the root as with -C
+    *[dict(name=f"walk: find: {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", "-p", "found", *args], ok=True, has=["test_found.cpp", "-Ifinc"],
+           lacks=[], settings="super: settings\nfind:\n  walkfound:\n    inc: " +
+           os.path.join(TEST, "walk", "found", "finc").replace("\\", "/") + "\n")
+      for args in ([], ["-C", "found"])],
+    # relative find: lines from the walked project's directory; its walked child (child) inherits
+    #  the includes found, as its parent resolves them before the child copies them
+    *[dict(name=f"walk: find: relative {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "-R", "-p", "found", *args], ok=True,
+           has=["test_found.cpp", *child], lacks=[],
+           settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n")
+      for args, child in (([], ["test_child.cpp"]), (["-C", "found"], []))],
+    # .mkn.yaml and .mkn.yml where there is no mkn.yaml or mkn.yml: a root, its walked project
+    *[dict(name=f"walk: dot files {' '.join(args)}", cwd=os.path.join(TEST, "walk_dot"),
+           args=["build", "-R", "-p", "test", *args], ok=True, has=["test_dot.cpp", "-DWALK_DOT"],
+           lacks=[]) for args in ([], ["-C", "tst"])],
+    # a dependency inside a walk parent's tree (walk/found/dep): the parent's relative find:
+    #  resolved in the parent's directory, inherited
+    #  and its dependents, which copied its public includes before
+    *[dict(name=f"walk: find: a dependency's walk parent: {args[0]}",
+           cwd=os.path.join(TEST, "walk_dep"), args=[*args, "-p", "test"], ok=True, has=has,
+           lacks=[], slashes=True,
+           settings="super: settings\nfind:\n  walkfound:\n    inc: finc\n")
+      for args, has in ((["build", "-dR"], ["dep.cpp", "walk/found/finc"]),
+                        (["inc"], ["walk/found/finc"]))],
+    # a walk parent's finds wait for its libraries: a depends on b/w/d with the profile it walks
+    #  b/w with, so the early pass reaches w[test] before the walk adds its dependency walkord's
+    #  library; w's own compile still has walkord's include (finc)
+    *[dict(name=f"walk: find: a walk parent's libraries first ({root})",
+           cwd=os.path.join(TEST, "walk_order", root),
+           args=["build", "-dR", "-p", "test"], ok=True, has=["w.cpp", "-Ifinc"], lacks=[],
+           settings="super: settings\nfind:\n  walkord:\n    inc: finc\n")
+      for root in ("a", "r")],  # r: the walk parent listed after its child
+    # mkn.yaml beside .mkn.yaml: the root's directory has more than one mkn file, an error
+    *[dict(name=f"two mkn files: {' '.join(args)}", cwd=cwd,
+           args=["build", "-R", "-p", "test", *args], ok=False,
+           has=["Too many configuration files"], lacks=[])
+      for cwd, args in ((os.path.join(TEST, "two_mkn_files"), []),
+                        (TEST, ["-C", "two_mkn_files"]))],
+    # tree: the walked projects, the walk's top by its name, those below by their own part
+    dict(name="walk: tree", cwd=os.path.join(TEST, "walk"), args=["tree", "-p", "test"], ok=True,
+         has=["walked [test]:", " ~ walk.tst\n", " +  .marker\n", " ++  .leaf\n", " +  .numerics\n"],
+         lacks=["inner"]),
 ]
+
+
+def real(name, project, args, lines):
+    """a real build and run of test/<project>, in a copy. args: commands (clean build run) then
+    options: built first ("build"), then run alone, each of lines a whole line of the run's stdout
+    (a build message cannot stand in for the program's output)"""
+    options = args[next(i for i, a in enumerate(args) if a.startswith("-")):]
+    return dict(name=name, cwd=os.path.join(TEST, project), args=["run", *options], ok=True,
+                has=(), lacks=(), lines=lines, copy=True, build=["clean", "build", *options])
+
+
+# a dependency b (depending on a: a's public argument and include reach the binary) in each of
+#  its forms, then env:'s forms
+CASES += [
+    *[real(f"dep_forms {p}", "dep_forms", ["clean", "build", "run", "-dp", p, *extra], ["42"])
+      for p, extra in [("maps", []), ("lines", []), ("if_maps", []), ("if_lines", []),
+                       ("with", ["-w", "b&b"])]],
+    real("env_forms", "env_forms", ["clean", "build", "run", "-p", "exe"],
+         ["line_fromprop a=b map"]),
+    # path: with a quoted directory holding a space (split wrong: "does not exist")
+    real("paths", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+    # inc: a quoted directory holding a space, as words and as "directory, public"
+    *[real(f"paths {p}", "paths", ["clean", "build", "run", "-p", p], ["42"])
+      for p in ("inc_words", "inc_csv")],
+    dict(name="paths inc_csv_two", cwd=os.path.join(TEST, "paths"),
+         args=["build", "-R", "-p", "inc_csv_two"], ok=False, has=["include invalid format"],
+         lacks=[]),
+    # a walked project's tests run in the named project's directory, from it or with -C cwd
+    *[dict(name=f"walk: tests' directory {' '.join(args)}", cwd=os.path.join(TEST, "walk"),
+           args=["build", "test", "-p", "cwd", *args], ok=True, has=(), lacks=(),
+           lines=["walk top"], copy=True) for args in ([], ["-C", "cwd"])],
+    # a dependency installed to "inst dir": linked from there
+    real("install_space", "install_space", ["clean", "build", "run", "-dp", "exe"], ["42"]),
+]
+
+
+def installed(profile, settings=None):
+    """test/installed_lib: lib/ built and installed to "inst dir" first (without the case's
+    settings file: its path: is that directory), then lib: foo found there"""
+    case = dict(real(f"installed_lib {profile}", "installed_lib",
+                     ["clean", "build", "run", "-p", profile], ["42"]),
+                before=[["clean", "build", "-C", "lib"]], before_settings=False)
+    if settings:
+        case["settings"] = settings
+    return case
+
+
+CASES += [installed("path")]
+PATHS_SETTINGS_WIN = """inc: '.\\inc\\ dir'
+path: '"lib dir\\nested\\" plain\\nested'
+file:
+- type: cpp:cxx:cc:c
+  archiver: lib
+  compiler: cl -DPATHS_SETTINGS
+  linker: link
+"""  # cl and link find MSVC's own headers and libraries through INCLUDE and LIB
+if OS == "win":  # unquoted backslashes, and one closing a quoted path
+    CASES += [
+        real("paths win", "paths", ["clean", "build", "run", "-p", "win"], ["42"]),
+        # the settings file's inc: and path: with backslashes, "\ " a space (as mkn writes it)
+        dict(real("paths settings win", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+             settings=PATHS_SETTINGS_WIN),
+        installed("win"),
+        source("win_files", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "named.S", "dir/two.c"]),
+        source("win_dir", "c_S.yaml", ok=True, has=["-DSRC_ARGS", "dir/asm.S", "dir/two.c"]),
+        source("win_skip", "c.yaml", ok=True, has=["dir/two.c", "headers/two.c"],
+               lacks=["asm.S"]),
+        # a backslash in a dependency's local path: dep: lines, -w, sub:
+        real("dep_forms win_lines", "dep_forms", ["clean", "build", "run", "-dp", "win_lines"],
+             ["42"]),
+        real("dep_forms win_with", "dep_forms",
+             ["clean", "build", "run", "-dp", "with", "-w", "b&.\\b"], ["42"]),
+        # nothing fetched: a lost backslash would fetch b to .b (dep: b&b builds it either way)
+        dict(real("dep_forms win_sub", "dep_forms", ["clean", "build", "run", "-dp", "win_sub"],
+                  ["42"]), gone=[".b"]),
+        dict(name="test: win", cwd=os.path.join(TEST, "test_regex"),
+             args=["build", "-R", "-p", "win"], ok=True, has=["test_three.cpp"], lacks=[]),
+        dict(name="test: win_missing", cwd=os.path.join(TEST, "test_regex"),
+             args=["build", "-R", "-p", "win_missing"], ok=False,
+             has=["test does not exist", "test_none.cpp"], lacks=[]),
+    ]
+PATHS_SETTINGS = """inc: '"inc dir"'
+path: '"lib dir" lib\\ dir'
+file:
+- type: cpp:cxx:cc
+  archiver: ar -cr
+  compiler: g++ -DPATHS_SETTINGS
+  linker: g++
+"""  # a settings file of its own: g++, not on Windows
+INSTALLED_SETTINGS = """path: '"inst dir"'
+file:
+- type: cpp:cxx:cc
+  archiver: ar -cr
+  compiler: g++
+  linker: g++
+"""
+if OS != "win":  # if_*: nix / bsd keyed; properties: -lm
+    CASES += [
+        real("if_keys", "if_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        real("property_keys", "property_keys", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        real("arg_order", "arg_order", ["clean", "build", "run", "-p", "exe"], ["42"]),
+        # the settings file's inc: and path:, quoted directories holding a space
+        dict(real("paths settings", "paths", ["clean", "build", "run", "-p", "exe"], ["42"]),
+             settings=PATHS_SETTINGS),
+        installed("settings", INSTALLED_SETTINGS),
+    ]
 
 
 def run(mkn, case):
     """has/lacks/once look at stdout and stderr together; "stdout", when given, is all of stdout"""
-    separate = "stdout" in case
+    separate = "stdout" in case or "lines" in case  # lines: stdout's alone
     with tempfile.TemporaryDirectory() as home:
         cwd, args = case["cwd"], case["args"]
         if case.get("copy"):  # a real build: in a copy, so nothing is written under test/
             cwd = shutil.copytree(cwd, os.path.join(home, "a project"))
         if "settings" in case:
-            settings = os.path.join(home, "settings.yaml")
+            # not "settings.yaml": super: settings names the default
+            settings = os.path.join(home, "case.yaml")
             with open(settings, "w") as f:
                 f.write(case["settings"])
             args = [*args, "-x", settings]
         env = None
         for b in case.get("before") or ():
-            x = ["-x", settings] if "settings" in case else []
+            x = ["-x", settings] if "settings" in case and case.get("before_settings", True) else []
             pre = subprocess.run([mkn, *b, *x], cwd=cwd, capture_output=True, text=True)
             if pre.returncode:
                 return [f"before {' '.join(b)}: exit {pre.returncode}"], pre.stdout + pre.stderr
+        if build := case.get("build"):  # with the case's settings file
+            x = ["-x", settings] if "settings" in case else []
+            pre = subprocess.run([mkn, *build, *x], cwd=cwd, capture_output=True, text=True)
+            if pre.returncode:
+                return [f"{' '.join(build)}: exit {pre.returncode}"], pre.stdout + pre.stderr
         if edit := case.get("edit"):
             path = os.path.join(cwd, edit[0])
             with open(path) as f:
@@ -354,11 +591,15 @@ def run(mkn, case):
     if case.get("slashes"):  # paths as "/" whatever the OS prints (Windows: "\\", "\\\\")
         out = out.replace("\\\\", "/").replace("\\", "/")
     errors = []
-    if separate and result.stdout.strip() != case["stdout"]:
+    whole = [line.strip() for line in result.stdout.splitlines()]
+    errors += [f"no line {line!r}" for line in case.get("lines", ()) if line not in whole]
+    if "stdout" in case and result.stdout.strip() != case["stdout"]:
         errors.append(f"stdout {result.stdout.strip()!r}, expected {case['stdout']!r}")
     if (result.returncode == 0) != case["ok"]:
         errors.append(f"exit {result.returncode}, expected {'0' if case['ok'] else 'failure'}")
-    errors += [f"missing '{s}'" for s in case["has"] if s not in out]
+    # a tuple: any one of its forms (a linker's: -lwalk or walk.lib)
+    errors += [f"missing {s!r}" for s in case["has"]
+               if not any(f in out for f in (s if isinstance(s, tuple) else (s,)))]
     errors += [f"unexpected '{s}'" for s in case["lacks"] if s in out]
     errors += [f"'{s}' {out.count(s)} times" for s in case.get("once", ()) if out.count(s) != 1]
     errors += [f"left: {g}" for g in left]

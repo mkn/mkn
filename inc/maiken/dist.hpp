@@ -160,14 +160,9 @@ class RemoteCommandManager {
   std::unique_ptr<LinkRequest> build_link_request(std::string const& b);
 
   void build_hosts(Settings const& settings) KTHROW(mkn::kul::Exception) {
-    if (settings.root()["dist"]) {
-      if (settings.root()["dist"]["nodes"]) {
-        for (auto const& node : settings.root()["dist"]["nodes"]) {
-          m_hosts.emplace_back(node["host"].Scalar(),
-                               mkn::kul::String::UINT16(node["port"].Scalar()));
-        }
-      }
-    }
+    if (auto const& dist = settings.schema().dist)
+      for (auto const& node : dist->nodes)
+        m_hosts.emplace_back(node.host, mkn::kul::String::UINT16(node.port));
   }
   std::vector<Host> const& hosts() const { return m_hosts; }
 

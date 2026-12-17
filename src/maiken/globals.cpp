@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/time.hpp"
 #include "yaml-cpp/yaml.h"
 
+#include <algorithm>
 #include <ctime>
 #include <initializer_list>
 #include <memory>
@@ -104,8 +105,11 @@ void maiken::AppVars::BIN_PROPERTIES(Settings const& settings, bool const resolv
   //  the file's own are resolved (resolved: false), one of them only extended; after, as resolved
   auto const& ps = settings.properties();
   for (auto const* const k : {"mkn.bin.key", "mkn.with.bin"}) {
-    if (auto const own = settings.root()[STR_PROPERTY]; own && own[k] && own[k].IsScalar())
-      pks[k] = resolved ? ps.at(k) : Properties::EXTEND(k, own[k].Scalar(), ps, settings.file());
+    auto const& own = settings.schema().property;
+    if (auto const it =
+            std::find_if(own.begin(), own.end(), [&](auto const& e) { return e.first == k; });
+        it != own.end())
+      pks[k] = resolved ? ps.at(k) : Properties::EXTEND(k, it->second, ps, settings.file());
     else if (ps.count(k))
       pks[k] = ps.at(k);
     else

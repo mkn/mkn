@@ -1,0 +1,21 @@
+# properties in arg (lines), pub_arg, link, path and lib, through a parent, see test/run.py (not
+#  on Windows: -lm)
+name: property_keys
+property:
+  defn: -DFROM_PROP
+  m: m
+  ld: libdir
+
+profile:
+- name: base
+  arg: |
+    ${defn}
+    -DTWO
+  pub_arg: -DPUB
+  link: -l${m}
+  path: ${ld}
+
+- name: exe
+  parent: base
+  lib: ${m}
+  main: main.cpp

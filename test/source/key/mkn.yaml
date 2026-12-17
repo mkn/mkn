@@ -1,0 +1,9 @@
+# src: as a map with an unknown key: the project file is refused when read, any profile, see
+#  test/run.py
+name: source_key
+
+profile:
+- name: map_key
+  lang: c
+  src:
+    path: dir

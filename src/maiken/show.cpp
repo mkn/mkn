@@ -48,8 +48,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <cstring>
 #include <initializer_list>
+#include <filesystem>
 #include <sstream>
+#include <functional>
 #include <string>
+
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -58,12 +61,9 @@ namespace {
 // Mirrors mkn::kul::lang::cpp::GccCompiler::compileSource's resolution of the
 // binary actually invoked for a file type: config prefix/binary, CC/CXX
 // env-overridden, wrapper prefix (e.g. ccache) taking precedence if present.
-std::string resolve_compiler_binary(YAML::Node const& c) {
-  if (!c[maiken::Constants::STR_COMPILER]) return "";
-  auto const id =
-      maiken::Compilers::INSTANCE().identify(c[maiken::Constants::STR_COMPILER].Scalar());
-  std::string const fileType =
-      mkn::kul::String::SPLIT(c[maiken::Constants::STR_TYPE].Scalar(), ':')[0];
+std::string resolve_compiler_binary(maiken::schema::FileType const& file) {
+  auto const id = maiken::Compilers::INSTANCE().identify(file.compiler);
+  std::string const fileType = mkn::kul::String::SPLIT(file.type, ':')[0];
   std::string const overridden = mkn::kul::String::NO_CASE_CMP(fileType, "c")
                                      ? mkn::kul::lang::cpp::CCompiler::CC(id.binary)
                                      : mkn::kul::lang::cpp::CCompiler::CXX(id.binary);
@@ -124,12 +124,12 @@ void maiken::Application::showConfig(bool force) {
 
     std::vector<BinaryRow> rows;
     size_t typeW = 4, archW = 8, compW = 8;
-    for (auto const& c : Settings::INSTANCE().root()[STR_FILE]) {
+    for (auto const& file : Settings::INSTANCE().schema().file) {
       BinaryRow row;
-      row.type = c[STR_TYPE].Scalar();
-      if (c[STR_ARCHIVER]) row.archiver = find_on_path(ps, first_token(c[STR_ARCHIVER].Scalar()));
-      row.compiler = find_on_path(ps, resolve_compiler_binary(c));
-      if (c[STR_LINKER]) row.linker = find_on_path(ps, first_token(c[STR_LINKER].Scalar()));
+      row.type = file.type;
+      if (file.archiver) row.archiver = find_on_path(ps, first_token(*file.archiver));
+      row.compiler = find_on_path(ps, resolve_compiler_binary(file));
+      if (file.linker) row.linker = find_on_path(ps, first_token(*file.linker));
       typeW = (std::max)(typeW, row.type.size());
       archW = (std::max)(archW, row.archiver.size());
       compW = (std::max)(compW, row.compiler.size());
@@ -224,41 +224,83 @@ void maiken::Application::showHelp() {
 }
 
 void maiken::Application::showProfiles() {
-  std::vector<std::string> ss;
-  size_t b = 0, o = 0;
-  for (auto const& n : this->project().root()[STR_PROFILE]) {
-    b = n[STR_NAME].Scalar().size() > b ? n[STR_NAME].Scalar().size() : b;
-    o = n["os"] ? n["os"].Scalar().size() > o ? n["os"].Scalar().size() : o : o;
-  }
-  for (auto const& n : this->project().root()[STR_PROFILE]) {
-    std::string s(n[STR_NAME].Scalar());
-    mkn::kul::String::PAD(s, b);
-    std::string os(n["os"] ? "(" + n["os"].Scalar() + ")" : "");
-    if (!os.empty()) mkn::kul::String::PAD(os, o);
-    std::stringstream s1;
-    s1 << "\t" << s << os;
-    if (n[STR_PARENT])
-      s1 << "\t" << MKN_PARENT << ": " << Properties::RESOLVE(*this, n[STR_PARENT].Scalar());
-    ss.push_back(s1.str());
-  }
+  auto const& profiles = project().schema().profile;
+  std::size_t width = 0;
+  for (auto const& profile : profiles) width = (std::max)(width, profile.name.size());
   KOUT(NON) << MKN_PROFILE;
-  for (auto const& s : ss) KOUT(NON) << s;
+  for (auto const& profile : profiles) {
+    std::string name = profile.name;
+    mkn::kul::String::PAD(name, width);
+    std::stringstream line;
+    line << "\t" << name;
+    if (profile.parent)
+      line << "\t" << MKN_PARENT << ": " << Properties::RESOLVE(*this, *profile.parent);
+    KOUT(NON) << line.str();
+  }
 }
 
+// each project[profile] once, numbered depth first, under the first that depends on it; a line
+//  ends with the numbers of its dependencies shown elsewhere
 void maiken::Application::showTree() const {
+  std::unordered_map<Application const*, std::size_t> ids{{this, 0}};
+  std::unordered_map<Application const*, std::vector<Application const*>> below;
+  std::unordered_map<Application const*, std::vector<std::size_t>> elsewhere;
+  std::function<void(Application const&)> number = [&](Application const& a) {
+    for (auto const* d : a.deps)
+      if (auto const [it, first] = ids.emplace(d, ids.size()); first) {
+        below[&a].push_back(d);
+        number(*d);
+      } else
+        elsewhere[&a].push_back(it->second);
+  };
+  number(*this);
+  std::function<void(Application const&, std::size_t)> show = [&](Application const& a,
+                                                                  std::size_t const depth) {
+    std::stringstream ss;
+    ss << " " << std::string(depth, '+') << (depth ? " " : "") << ids[&a] << " "
+       << a.project().schema().name << "[" << (a.p.empty() ? "@" : a.p) << "]";
+    if (auto const& e = elsewhere[&a]; !e.empty()) {
+      ss << " [";
+      for (std::size_t k = 0; k < e.size(); ++k) ss << (k ? ", " : "") << e[k];
+      ss << "]";
+    }
+    KOUT(NON) << ss.str();
+    for (auto const* d : below[&a]) show(*d, depth + 1);
+  };
   KOUT(NON) << "++++++++ PROJECT TREE ++++++++";
-  KOUT(NON) << " " << this->project().root()[STR_NAME].Scalar() << "["
-            << (this->p.empty() ? "@" : this->p) << "]";
-  showTreeRecursive(1);
+  show(*this, 0);
+  showWalk();
   KOUT(NON) << "++++++++++++++++++++++++++++++";
 }
 
-void maiken::Application::showTreeRecursive(uint8_t i) const {
-  for (auto* const d : deps) {
-    std::stringstream ss;
-    for (size_t r = 0; r < i; r++) ss << "+";
-    KOUT(NON) << " " << ss.str() << " " << d->project().root()[STR_NAME].Scalar() << "["
-              << (d->p.empty() ? "@" : d->p) << "]";
-    d->showTreeRecursive((++i)--);
+// walk: a walked project's parents it inherits from, else the projects its walk: builds against
+//  this profile: each at the top (~) by its name, below a walked parent by its own part (+ a level)
+void maiken::Application::showWalk() const {
+  auto const name = [](Application const& a) {
+    return a.project().schema().name + "[" + (a.wpp.empty() ? "@" : a.wpp) + "]";
+  };
+  auto const& top = walkTop();
+  auto const rel = [&](Application const& a) {
+    return std::filesystem::path(a.project().dir().real())
+        .lexically_relative(top.project().dir().real())
+        .generic_string();
+  };
+  if (wp) {
+    KOUT(NON) << " walked from:";
+    for (auto const* a = wp; a; a = a->wp) KOUT(NON) << " ~ " << name(*a) << " " << rel(*a);
+    return;
+  }
+  auto const walked = WALKED({const_cast<Application*>(this)});
+  if (walked.empty()) return;
+  KOUT(NON) << " walked [" << (p.empty() ? "@" : p) << "]:";
+  for (auto const* a : walked) {  // under a walked parent: its name's own part, a + a level
+    std::size_t depth = 0;
+    for (auto const* w = a->wp; w && w != this; w = w->wp) ++depth;
+    auto const& n = a->project().schema().name;
+    if (depth == 0)
+      KOUT(NON) << " ~ " << n;
+    else
+      KOUT(NON) << " " << std::string(depth, '+') << "  "
+                << n.substr(a->wp->project().schema().name.size());
   }
 }

@@ -1,0 +1,14 @@
+# the same checkout at the top level as its default, a profile, its default again: each once, see
+#  test/run.py
+name: dep_profiles
+main: ../dep_forms/main.cpp
+dep:
+- name: b
+  local: ../dep_forms/b
+  profile: "@"
+- name: b
+  local: ../dep_forms/b
+  profile: named
+- name: b
+  local: ../dep_forms/b
+  profile: "@"

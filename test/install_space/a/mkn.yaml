@@ -1,0 +1,5 @@
+# built to bin/, installed to "inst dir": its dependents' library search path
+name: a
+src: src
+mode: static
+install: inst dir

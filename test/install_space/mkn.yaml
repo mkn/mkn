@@ -1,0 +1,8 @@
+# a dependency installed to a directory with a space: the dependent links from there, see
+#  test/run.py
+name: install_space
+
+profile:
+- name: exe
+  main: main.cpp
+  dep: a&./a

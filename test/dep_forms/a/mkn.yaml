@@ -1,0 +1,6 @@
+# a dependency with a public argument and include, see test/dep_forms
+name: a
+inc: inc
+src: src
+pub_arg: -DFROM_A
+mode: static

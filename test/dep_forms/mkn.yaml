@@ -1,0 +1,51 @@
+# each profile reaches b (and through it a, its public argument and include) another way, see
+#  test/run.py
+name: forms
+
+profile:
+- name: maps
+  main: main.cpp
+  dep:
+  - name: b
+    local: b
+
+- name: lines
+  main: main.cpp
+  dep: b&b
+
+- name: if_maps
+  main: main.cpp
+  if_dep:
+    nix:
+    - name: b
+      local: b
+    bsd:
+    - name: b
+      local: b
+    win:
+    - name: b
+      local: b
+
+- name: if_lines
+  main: main.cpp
+  if_dep:
+    nix: b&b
+    bsd: b&b
+    win: b&b
+
+- name: with  # -w b&b
+  main: main.cpp
+
+- name: profile_first # [profile] before &path: an error, the profile comes last
+  main: main.cpp
+  dep: b[x]&b
+
+# Windows (test/run.py): a backslash in the local path after &, kept (Windows' separator)
+- name: win_lines
+  main: main.cpp
+  dep: 'b&.\b'
+
+- name: win_sub # present at .\b: nothing fetched (a lost backslash: .b, fetched, an error)
+  main: main.cpp
+  sub: 'b&.\b'
+  dep: b&b

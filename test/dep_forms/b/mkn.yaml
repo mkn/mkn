@@ -1,0 +1,12 @@
+# depends on a, see test/dep_forms
+name: b
+inc: .
+src: src
+mode: static
+dep:
+- name: a
+  local: ../a
+
+profile:
+- name: named # b again as another profile, see test/dep_profiles
+  arg: -DB_NAMED

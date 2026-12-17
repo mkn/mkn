@@ -35,32 +35,49 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "maiken/property.hpp"
 #include "maiken/defs.hpp"
+#include "maiken/schema.hpp"
+#include "mkn/kul/dao/yaml.hpp"
+#include "mkn/kul/string.hpp"
 #include "yaml-cpp/yaml.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <string>
+#include <optional>
 #include <unordered_set>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace maiken {
 
 // env: entries, a list or one per line of a scalar
-inline std::vector<YAML::Node> ENV_ENTRIES(YAML::Node const& env) {
-  std::vector<YAML::Node> entries;
-  if (!env) return entries;
-  if (env.IsScalar())
-    for (auto const& line : mkn::kul::String::LINES(env.Scalar())) entries.emplace_back(line);
-  else
-    for (auto const& entry : env) entries.push_back(entry);
-  return entries;
+inline std::vector<schema::EnvEntry> ENV_ENTRIES(std::optional<schema::EnvList> const& env) {
+  if (!env) return {};
+  if (auto const* lines = std::get_if<1>(&*env))
+    return std::vector<schema::EnvEntry>(lines->begin(), lines->end());
+  return std::get<0>(*env);
+}
+
+// a settings file's env:, read as a project file's
+inline std::vector<schema::EnvEntry> ENV_ENTRIES(YAML::Node const& env, std::string const& where) {
+  if (!env) return {};
+  return ENV_ENTRIES(mkn::kul::dao::read<schema::EnvList>(env, where + ".env"));
+}
+
+// NAME and value of NAME=value (= escaped with \ in either)
+inline std::pair<std::string, std::string> ENV_SPLIT(std::string const& line) {
+  auto const bits = mkn::kul::String::ESC_SPLIT(line, '=');
+  std::string value = bits.size() > 1 ? bits[1] : "";
+  for (std::size_t i = 2; i < bits.size(); ++i) value += "=" + bits[i];
+  return {bits[0], value};
 }
 
 // the variable an env: entry sets, NAME=value or name:
-inline std::string ENV_NAME(YAML::Node const& entry) {
-  auto name = entry.IsScalar() ? mkn::kul::String::ESC_SPLIT(entry.Scalar(), '=')[0]
-                               : entry[Constants::STR_NAME].Scalar();
+inline std::string ENV_NAME(schema::EnvEntry const& entry) {
+  auto const* line = std::get_if<std::string>(&entry);
+  auto name = line ? ENV_SPLIT(*line).first : std::get<schema::Env>(entry).name;
   mkn::kul::String::TRIM(name);
 #if defined(_WIN32)
   std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
@@ -72,16 +89,14 @@ inline std::string ENV_NAME(YAML::Node const& entry) {
 
 // true if an env: entry builds on its variable's value before it: mode prepend (the default) or
 //  append, or NAME=value using $NAME or ${NAME}; else it replaces it
-inline bool ENV_EXTENDS(YAML::Node const& entry) {
-  if (!entry.IsScalar())
-    return !entry[Constants::STR_MODE] ||
-           entry[Constants::STR_MODE].Scalar() != Constants::STR_REPLACE;
-  auto const bits = mkn::kul::String::ESC_SPLIT(entry.Scalar(), '=');
-  if (bits.size() < 2) return false;
-  std::string value = bits[1];
-  for (std::size_t i = 2; i < bits.size(); ++i) value += "=" + bits[i];
-  if (Properties::FIND_UNESCAPED(value, "${" + bits[0] + "}") != std::string::npos) return true;
-  auto const ref = "$" + bits[0];  // the whole name: $NAME, not $NAME_X
+inline bool ENV_EXTENDS(schema::EnvEntry const& entry) {
+  if (auto const* env = std::get_if<schema::Env>(&entry))
+    return !env->mode || *env->mode != Constants::STR_REPLACE;
+  auto const& line = std::get<std::string>(entry);
+  if (mkn::kul::String::ESC_SPLIT(line, '=').size() < 2) return false;
+  auto const [name, value] = ENV_SPLIT(line);
+  if (Properties::FIND_UNESCAPED(value, "${" + name + "}") != std::string::npos) return true;
+  auto const ref = "$" + name;  // the whole name: $NAME, not $NAME_X
   for (auto pos = Properties::FIND_UNESCAPED(value, ref); pos != std::string::npos;
        pos = Properties::FIND_UNESCAPED(value, ref, pos + 1)) {
     auto const end = pos + ref.size();
@@ -94,7 +109,8 @@ inline bool ENV_EXTENDS(YAML::Node const& entry) {
 
 // which env: entries of a chain of files are used, the first file's first: per variable those up
 //  to the first that replaces it; within a file the last entry for a variable is the first
-inline std::vector<std::vector<bool>> ENV_USED(std::vector<std::vector<YAML::Node>> const& chain) {
+inline std::vector<std::vector<bool>> ENV_USED(
+    std::vector<std::vector<schema::EnvEntry>> const& chain) {
   std::vector<std::vector<bool>> used;
   std::unordered_set<std::string> replaced;
   for (auto const& entries : chain) {
@@ -111,18 +127,15 @@ inline std::vector<std::vector<bool>> ENV_USED(std::vector<std::vector<YAML::Nod
 }
 
 template <typename HasProperties>
-mkn::kul::env::Var PARSE_ENV_NODE(YAML::Node const& n, HasProperties const& hasProperties,
-                                  std::string /*hasProperties_id*/) {
+mkn::kul::env::Var PARSE_ENV_ENTRY(schema::EnvEntry const& entry,
+                                   HasProperties const& hasProperties) {
   using namespace mkn::kul;
-  if (n.IsScalar()) {
-    auto bits = mkn::kul::String::ESC_SPLIT(n.Scalar(), '=');
-
-    for (std::size_t i = 2; i < bits.size(); ++i) bits[1] += "=" + bits[i];
-
+  if (auto const* line = std::get_if<std::string>(&entry)) {
+    auto [name, value] = ENV_SPLIT(*line);
     // every unescaped $NAME (the whole name: not $NAME_X) and ${NAME}, the value set before
     auto replace = [](std::string const& n, std::string& in, std::string const& f,
                       bool const whole) {
-      std::string const value = mkn::kul::env::GET(n.c_str());
+      std::string const set = mkn::kul::env::GET(n.c_str());
       for (auto pos = Properties::FIND_UNESCAPED(in, f); pos != std::string::npos;
            pos = Properties::FIND_UNESCAPED(in, f, pos)) {
         if (auto const end = pos + f.size();
@@ -131,27 +144,22 @@ mkn::kul::env::Var PARSE_ENV_NODE(YAML::Node const& n, HasProperties const& hasP
           pos = end;
           continue;
         }
-        in.replace(pos, f.size(), value);
-        pos += value.size();
+        in.replace(pos, f.size(), set);
+        pos += set.size();
       }
     };
-    replace(bits[0], bits[1], "$" + bits[0], true);
-    replace(bits[0], bits[1], "${" + bits[0] + "}", false);
-
-    return env::Var(bits[0], Properties::RESOLVE(hasProperties, bits[1]), env::Var::Mode::REPL);
+    replace(name, value, "$" + name, true);
+    replace(name, value, "${" + name + "}", false);
+    return env::Var(name, Properties::RESOLVE(hasProperties, value), env::Var::Mode::REPL);
   }
 
+  auto const& env = std::get<schema::Env>(entry);
   env::Var::Mode mode = env::Var::Mode::PREP;
-  if (n[Constants::STR_MODE]) {
-    if (n[Constants::STR_MODE].Scalar().compare(Constants::STR_APPEND) == 0)
-      mode = env::Var::Mode::APPE;
-    else if (n[Constants::STR_MODE].Scalar().compare(Constants::STR_PREPEND) == 0)
-      mode = env::Var::Mode::PREP;
-    else if (n[Constants::STR_MODE].Scalar().compare(Constants::STR_REPLACE) == 0)
-      mode = env::Var::Mode::REPL;
-  }
-  return env::Var(n[Constants::STR_NAME].Scalar(),
-                  Properties::RESOLVE(hasProperties, n[Constants::STR_VALUE].Scalar()), mode);
+  if (env.mode == Constants::STR_APPEND)
+    mode = env::Var::Mode::APPE;
+  else if (env.mode == Constants::STR_REPLACE)
+    mode = env::Var::Mode::REPL;
+  return env::Var(env.name, Properties::RESOLVE(hasProperties, env.value), mode);
 }
 
 }  // namespace maiken

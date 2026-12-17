@@ -54,8 +54,10 @@ using CompileCommand = mkn::kul::lang::CompileCommand;
 using CompileEnv = mkn::kul::lang::CompileEnv;
 using Compiler = mkn::kul::lang::Compiler;
 using CompilerProcessCapture = mkn::kul::lang::ProcessCapture;
-using CompileDAO = mkn::kul::lang::CompileDAO;
-using LinkDAO = mkn::kul::lang::LinkDAO;
+template <mkn::kul::dao::Spec S = mkn::kul::dao::val>
+using CompileDAO = mkn::kul::lang::CompileDAO<S>;
+using CompileDAO_crt = mkn::kul::lang::CompileDAO_crt;
+using LinkDAO_crt = mkn::kul::lang::LinkDAO_crt;
 
 namespace compiler {
 using Mode = mkn::kul::lang::Mode;
@@ -80,7 +82,7 @@ struct CompilationUnit {
   std::string compileString() const KTHROW(mkn::kul::Exception);
 
   // Defined once Application is complete (needs app.context()).
-  CompileDAO dao() const;
+  CompileDAO<> dao() const;
 
   maiken::Application const& app;
   Compiler const* comp;

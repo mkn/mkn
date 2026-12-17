@@ -41,6 +41,10 @@ namespace maiken {
 
 class Regexer {
  public:
+  // a pattern has a group, "(...)": RESOLVE's files, else a path
+  static bool IS_PATTERN(std::string const& str) {
+    return str.find('(') != std::string::npos && str.find(')') != std::string::npos;
+  }
   static std::vector<std::string> RESOLVE(std::string str) KTHROW(mkn::kul::Exception);
 
   static void RESOLVE_REC(std::string const& i, std::vector<std::string>& v)

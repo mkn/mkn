@@ -1,0 +1,19 @@
+# env: as lines (a property, through a parent) and as a list (an escaped =, a map), see
+#  test/run.py
+name: env_forms
+property:
+  pv: fromprop
+
+profile:
+- name: base
+  env: |
+    MKN_T_LINE=line_${pv}
+
+- name: exe
+  parent: base
+  main: main.cpp
+  env:
+  - MKN_T_ESC=a\=b
+  - name: MKN_T_MAP
+    value: map
+    mode: replace

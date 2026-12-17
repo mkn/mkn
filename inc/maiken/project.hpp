@@ -35,13 +35,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mkn/kul/log.hpp"
 #include "mkn/kul/yaml.hpp"
 #include "maiken/defs.hpp"
+#include "maiken/schema.hpp"
 #include "mkn/kul/defs.hpp"
 #include "mkn/kul/env.hpp"
 #include "mkn/kul/except.hpp"
 #include "mkn/kul/map.hpp"
 
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -72,15 +75,25 @@ class Projects;
 class MKN_KUL_PUBLISH Project : public mkn::kul::yaml::File, public Constants {
  public:
   Project(mkn::kul::File const& f) : mkn::kul::yaml::File(f.real()), m_dir(f.dir().real()) {}
-  Project(Project const& p) : mkn::kul::yaml::File(p), m_dir(p.m_dir.real()) {}
+  Project(Project const& p)
+      : mkn::kul::yaml::File(p), m_dir(p.m_dir.real()), m_schema(p.m_schema) {}
   mkn::kul::Dir const& dir() const { return m_dir; }
+  // the file as written, checked: see schema.hpp. Without name: (a walked project) named after
+  //  its parent and its path from there, dotted: tst/core under plamn is plamn.tst.core
+  schema::Project const& schema() const { return m_schema; }
+  // a walked project's parent: the nearest directory above with a mkn file, else ""
+  std::string const& parentDir() const { return m_parent; }
+  // schema.hpp's DAOs are the schema: no NodeValidator list
   mkn::kul::yaml::Validator validator() const;
 
-  static mkn::kul::hash::map::S2S populate_tests(YAML::Node const& node);
   std::vector<Application const*> getBinaryTargets() const;
 
  private:
+  void readSchema() KTHROW(ProjectException);
+
   mkn::kul::Dir const m_dir;
+  schema::Project m_schema;
+  std::string m_parent;
   friend class Projects;
   friend class Application;
   friend class mkn::kul::yaml::File;
@@ -92,21 +105,21 @@ class Projects {
     static Projects p;
     return p;
   }
+  // a directory's mkn file: mkn.yaml or mkn.yml, else .mkn.yaml or .mkn.yml
+  static std::optional<mkn::kul::File> FILE_IN(mkn::kul::Dir const& d) {
+    for (auto const* const name : {"mkn.yaml", "mkn.yml", ".mkn.yaml", ".mkn.yml"})
+      if (mkn::kul::File f(name, d); f.is()) return f;
+    return std::nullopt;
+  }
   Project const* getOrCreate(mkn::kul::Dir const& d) {
     if (!d) KEXCEPT(ProjectException, "Directory does not exist:\n" + d.path());
-    mkn::kul::File f("mkn.yaml", d);
-    if (!f && mkn::kul::File("mkn.yml", d).is()) f = mkn::kul::File("mkn.yml", d);
-    return getOrCreate(f);
+    return getOrCreate(FILE_IN(d).value_or(mkn::kul::File("mkn.yaml", d)));
   }
   Project const* getOrCreate(mkn::kul::File const& f) {
     if (!f.is()) KEXCEPT(ProjectException, "project file does not exist:\n" + f.full());
     if (!m_projects.count(f.real())) {
       auto project = std::make_unique<Project>(f);
-      try {
-        mkn::kul::yaml::Item::VALIDATE(project->root(), project->validator().children());
-      } catch (mkn::kul::yaml::Exception const& e) {
-        KEXCEPT(ProjectException, "YAML error encountered in file: " + f.real());
-      }
+      project->readSchema();
       auto pp = project.get();
       m_pps.push_back(std::move(project));
       m_projects.insert(f.real(), pp);
@@ -116,6 +129,7 @@ class Projects {
   void reload(Project const& proj) {
     if (!m_reloaded.count(proj.file())) {
       m_projects[proj.file()]->reload();
+      m_projects[proj.file()]->readSchema();
       m_reloaded.insert(proj.file());
     }
   }

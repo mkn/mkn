@@ -40,20 +40,23 @@ void maiken::dist::SetupRequest::do_response_for(mkn::ram::http::A1_1Request con
   auto session_id = (*req.headers().find("session")).second;
 
   YAML::Node root;
-  bool success = 1;
-  if (success)
-    root["status"] = 0;
-  else {
+  root["status"] = 0;
+  sessions[session_id].reset_setup(this);
+  auto& setup = *sessions[session_id].setup_ptr();
+  setup.m_args.erase(STR_NODES);
+  try {  // the client's project, in its directory (as the client sees it: a shared file system)
+    auto const project = YAML::Load(setup.m_project_yaml);
+    if (project["directory"]) mkn::kul::env::CWD(project["directory"].as<std::string>());
+    sessions[session_id].set_apps(maiken::Application::CREATE(setup.m_args));
+  } catch (mkn::kul::Exit const& e) {  // the client is told, not left waiting
     root["status"] = 1;
-    root["message"] = "NODE BUSY";
+    root["message"] = std::string{e.what()};
+  } catch (std::exception const& e) {
+    root["status"] = 1;
+    root["message"] = std::string{e.what()};
   }
   YAML::Emitter out;
   out << root;
-  sessions[session_id].reset_setup(this);
-  sessions[session_id].setup_ptr()->m_args.erase(STR_NODES);
-  sessions[session_id].set_apps(
-      maiken::Application::CREATE(sessions[session_id].setup_ptr()->m_args));
-
   resp.withBody(std::string(out.c_str()));
 }
 

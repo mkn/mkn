@@ -30,5 +30,5 @@ trap finish EXIT INT
 
 (
   cd ../..
-  mkn run -p github
+  mkn run -p github ${MKN_VERSIONS:+-P "$MKN_VERSIONS"}  # CI: the versions it built with
 )

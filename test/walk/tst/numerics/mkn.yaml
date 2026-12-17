@@ -1,0 +1,3 @@
+# walked, its parent ../mkn.yaml (walked too): walk.tst.numerics
+arg: -DWALK_NUM=${tst_prop}_num # its parent's properties, theirs with them
+test: test_bc.cpp

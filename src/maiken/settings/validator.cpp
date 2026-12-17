@@ -38,39 +38,5 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 mkn::kul::yaml::Validator maiken::Settings::validator() const {
-  using namespace mkn::kul::yaml;
-
-  std::vector<NodeValidator> masks;
-  for (auto const& s : Compilers::INSTANCE().keys())
-    masks.push_back(NodeValidator(s, {}, 0, NodeType::STRING));
-
-  return Validator(
-      {NodeValidator("super", {}, 0, NodeType::NON),
-       NodeValidator("property", {NodeValidator("*")}, 0, NodeType::MAP), NodeValidator("inc"),
-       NodeValidator("path"),
-       NodeValidator("local",
-                     {NodeValidator("repo"), NodeValidator("mod-repo"), NodeValidator("debugger")},
-                     0, NodeType::MAP),
-       NodeValidator("remote", {NodeValidator("repo"), NodeValidator("mod-repo")}, 0,
-                     NodeType::MAP),
-       NodeValidator("env",
-                     {NodeValidator("name", 1), NodeValidator("value", 1), NodeValidator("mode")},
-                     0, NodeType::NON),
-       NodeValidator("file",
-                     {NodeValidator("type", 1), NodeValidator("compiler", 1),
-                      NodeValidator("linker"), NodeValidator("archiver")},
-                     0, NodeType::LIST),
-#if defined(MKN_WITH_MKN_RAM) && defined(MKN_WITH_IO_CEREAL)
-       NodeValidator("dist",
-                     {NodeValidator("port"),
-                      NodeValidator("nodes",
-                                    {NodeValidator("host", 1), NodeValidator("port", 1),
-                                     NodeValidator("user"), NodeValidator("pass")},
-                                    0, NodeType::LIST)},
-                     0, NodeType::MAP),
-#endif  // MKN_WITH_MKN_RAM && MKN_WITH_IO_CEREAL
-       NodeValidator("compiler", {NodeValidator("mask", masks, 0, NodeType::MAP)}, 0,
-                     NodeType::MAP),
-       NodeValidator("find", {NodeValidator("*")}, 0, NodeType::MAP),
-       NodeValidator("bin", {NodeValidator("*")}, 0, NodeType::MAP)});
+  return mkn::kul::yaml::Validator({mkn::kul::yaml::NodeValidator("*")});
 }

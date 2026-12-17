@@ -1,0 +1,8 @@
+# walked by a, and the walk parent of d: its find: of walkord (its dependency) resolves here
+profile:
+- name: test
+  dep:
+  - name: walkord
+    local: ../../lib
+  src: w.cpp
+  mode: static
