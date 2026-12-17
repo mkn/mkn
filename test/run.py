@@ -412,10 +412,11 @@ CASES = [
     # a walk parent's finds wait for its libraries: a depends on b/w/d with the profile it walks
     #  b/w with, so the early pass reaches w[test] before the walk adds its dependency walkord's
     #  library; w's own compile still has walkord's include (finc)
-    dict(name="walk: find: a walk parent's libraries first",
-         cwd=os.path.join(TEST, "walk_order", "a"),
-         args=["build", "-dR", "-p", "test"], ok=True, has=["w.cpp", "-Ifinc"], lacks=[],
-         settings="super: settings\nfind:\n  walkord:\n    inc: finc\n"),
+    *[dict(name=f"walk: find: a walk parent's libraries first ({root})",
+           cwd=os.path.join(TEST, "walk_order", root),
+           args=["build", "-dR", "-p", "test"], ok=True, has=["w.cpp", "-Ifinc"], lacks=[],
+           settings="super: settings\nfind:\n  walkord:\n    inc: finc\n")
+      for root in ("a", "r")],  # r: the walk parent listed after its child
     # mkn.yaml beside .mkn.yaml: the root's directory has more than one mkn file, an error
     *[dict(name=f"two mkn files: {' '.join(args)}", cwd=cwd,
            args=["build", "-R", "-p", "test", *args], ok=False,

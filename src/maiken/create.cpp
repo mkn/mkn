@@ -402,13 +402,17 @@ std::vector<maiken::Application*> maiken::Application::CREATE(mkn::kul::cli::Arg
   std::vector<Application*> tops;
   for (auto* app : apps)
     if (!app->wp) tops.push_back(app);
-  for (auto* child : Application::WALKED(tops)) {
+  auto const walked = Application::WALKED(tops);
+  for (auto* child : walked) {
     child->ig = 0;
     child->buildDepVec(AppVars::INSTANCE().dependencyString());
     child->addCLIArgs(args);  // its own dependencies too; what it inherited has them
-    child->findables();       // its own lib: too, as when built alone (-C); its parents' first
     apps.emplace_back(child);
   }
+  // every walked project's libraries first: a walk child listed before its walk parent finds
+  //  through the parent, whose finds are final once found
+  for (auto* child : walked)
+    child->findables();  // its own lib: too, as when built alone (-C); its parents' first
   settle_finds(/*provisional=*/false);  // with what the walk set up
   return apps;
 }
